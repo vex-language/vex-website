@@ -80,11 +80,11 @@ The folder can live anywhere, even in a path with spaces or on another drive: `v
 
 ### First run on macOS and Windows
 
-Pre-release archives aren't signed or notarized yet, so the system treats a `vex` downloaded with a browser as unknown software. Clear that once, after unpacking:
+Pre-release archives aren't signed or notarized yet, so the system may treat a `vex` downloaded with a browser as unknown software. If it does, clear that once, after unpacking:
 
 <Tabs items={['macOS', 'Windows']}>
   <Tab value="macOS">
-    macOS marks browser downloads as quarantined, and the mark is copied to the unpacked files, so the first run of `vex` says it can't be opened. Remove the mark from the SDK folder:
+    macOS marks browser downloads as quarantined. Unpacking the archive in Finder copies the mark to the files inside, and then the first run of `vex` says it can't be opened; unpacking with `tar` as shown above doesn't copy it. If you see that message, remove the mark from the SDK folder:
 
     ```sh
     xattr -dr com.apple.quarantine ~/sdk/vex-sdk
