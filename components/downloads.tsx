@@ -1,5 +1,5 @@
 'use client';
-import { Apple, Check, Download, Info, Monitor, Terminal } from 'lucide-react';
+import { Apple, Check, Copy, Download, Info, Monitor, Terminal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import {
@@ -17,6 +17,46 @@ const channels: { id: Channel; label: string; note: string }[] = [
   { id: 'stable', label: 'Stable', note: 'Tested releases, recommended for most people.' },
   { id: 'beta', label: 'Beta', note: 'Preview of the next release. Expect rough edges.' },
 ];
+
+/// Package managers that install the SDK, with the platforms they cover.
+const managers = [
+  { id: 'homebrew', name: 'Homebrew', detail: 'macOS and Linux', os: ['macos', 'linux'], command: 'brew install vex-language/tap/vex', review: null },
+  {
+    id: 'winget',
+    name: 'winget',
+    detail: 'Windows',
+    os: ['windows'],
+    command: 'winget install VexLanguage.Vex',
+    // Set to null once the package is accepted into winget-pkgs.
+    review: 'https://github.com/microsoft/winget-pkgs/pull/492266',
+  },
+];
+
+/// A one-line shell command with a button that copies it.
+function CopyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-800 bg-code py-1.5 pr-1.5 pl-3">
+      <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-200">
+        <span className="text-slate-500 select-none">$ </span>
+        {command}
+      </code>
+      <button
+        type="button"
+        aria-label={`Copy ${command}`}
+        onClick={() => {
+          navigator.clipboard?.writeText(command).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1500);
+          });
+        }}
+        className="grid size-7 shrink-0 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+      >
+        {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
+      </button>
+    </div>
+  );
+}
 
 const formatSize = (bytes: number) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 const formatDate = (iso: string) => new Date(iso).toLocaleDateString('en', { year: 'numeric', month: 'short', day: 'numeric' });
@@ -169,6 +209,39 @@ export function Downloads() {
             .
           </p>
         )}
+      </div>
+
+      <div className="border-t border-fd-border p-5">
+        <p className="mb-3 text-sm font-semibold text-fd-foreground">Or install with a package manager</p>
+        <div className="grid gap-3">
+          {managers.map((m) => {
+            const isMine = mine !== null && m.os.some((os) => mine.startsWith(os));
+            return (
+              <div key={m.id} className="grid items-center gap-2 sm:grid-cols-[160px_minmax(0,1fr)]">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold">
+                  {m.name} <span className="font-normal text-fd-muted-foreground">{m.detail}</span>
+                  {isMine && (
+                    <span className="inline-flex items-center gap-0.5 whitespace-nowrap rounded-full bg-ocean px-1.5 py-px text-[10px] font-semibold text-white">
+                      <Check className="size-2.5" /> Your system
+                    </span>
+                  )}
+                </p>
+                <div className="min-w-0">
+                  <CopyCommand command={m.command} />
+                  {m.review && (
+                    <p className="mt-1.5 text-xs text-fd-muted-foreground">
+                      Waiting for{' '}
+                      <a href={m.review} className="underline">
+                        review in winget-pkgs
+                      </a>
+                      ; until it&apos;s accepted, use the download above.
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
