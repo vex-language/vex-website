@@ -41,6 +41,27 @@ sha256sum vex-sdk-*.tar.xz         # Linux
 Get-FileHash vex-sdk-*.zip         # Windows
 ```
 
+## Install with a package manager
+
+A package manager downloads the SDK, puts `vex` on your `PATH` and upgrades it later, so you can skip the next section.
+
+<Tabs items={['Homebrew (macOS, Linux)', 'winget (Windows)']}>
+  <Tab value="Homebrew (macOS, Linux)">
+    ```sh
+    brew install vex-language/tap/vex
+    ```
+
+    The formula comes from the [vex-language/homebrew-tap](https://github.com/vex-language/homebrew-tap) repository and installs the same archive as the download above. Homebrew downloads it with `curl`, so macOS doesn't ask before the first run. On macOS, install Apple's Command Line Tools too (`xcode-select --install`).
+  </Tab>
+  <Tab value="winget (Windows)">
+    ```powershell
+    winget install VexLanguage.Vex
+    ```
+
+    The package is [waiting for review](https://github.com/microsoft/winget-pkgs/pull/492266) in winget's repository; until it's accepted, this command finds nothing, so use the download above. winget unpacks the SDK, compiler included, and adds `vex` to your `PATH`; open a new terminal afterwards.
+  </Tab>
+</Tabs>
+
 ## Unpack and add vex to your PATH
 
 <Tabs items={['macOS', 'Linux', 'Windows']}>
@@ -229,9 +250,19 @@ Until then, Swift syntax highlighting is a reasonable stand-in, since the two la
 
 ## Upgrade
 
-<Tabs items={['Download', 'From source']}>
+<Tabs items={['Download', 'Homebrew', 'winget', 'From source']}>
   <Tab value="Download">
     Download the new archive, delete the old `vex-sdk` folder and unpack the new one in its place. Your `PATH` stays the same.
+  </Tab>
+  <Tab value="Homebrew">
+    ```sh
+    brew upgrade vex
+    ```
+  </Tab>
+  <Tab value="winget">
+    ```powershell
+    winget upgrade VexLanguage.Vex
+    ```
   </Tab>
   <Tab value="From source">
     Pull the latest code and build again:
@@ -250,7 +281,7 @@ Run `vex version` to confirm the new version. Vex is in early development, so a 
 
 Vex keeps nothing outside its own folder except the package cache, `~/.vex/pkg`, which `vex get` fills. Programs you built with `vex build` don't depend on it.
 
-1. Delete the `vex-sdk` folder, or your `vex-lang` clone.
+1. Delete the `vex-sdk` folder, or your `vex-lang` clone. With a package manager, run `brew uninstall vex` or `winget uninstall VexLanguage.Vex` instead, and skip step 3.
 2. Delete `~/.vex` if you used packages.
 3. Remove the folder from your `PATH`: the `export PATH=...` line in `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, or the entry in your user `Path` on Windows.
 
