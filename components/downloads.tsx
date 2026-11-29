@@ -31,7 +31,12 @@ export function Downloads() {
     setMine(detectPlatform());
     fetch(releasesApi, { headers: { Accept: 'application/vnd.github+json' } })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then((list) => setState({ status: 'ready', releases: pickReleases(list) }))
+      .then((list) => {
+        const releases = pickReleases(list);
+        // Until there is a stable release, open on the beta.
+        if (!releases.stable && releases.beta) setChannel('beta');
+        setState({ status: 'ready', releases });
+      })
       .catch(() => setState({ status: 'error' }));
   }, []);
 
@@ -90,11 +95,22 @@ export function Downloads() {
 
         {state.status === 'ready' && !release && (
           <Notice>
-            There is no {channel} release yet. Vex is in early development, so for now{' '}
+            There is no {channel} release yet.{' '}
+            {state.releases.beta && channel === 'stable' ? (
+              <>
+                Try the{' '}
+                <button type="button" onClick={() => setChannel('beta')} className="font-medium text-ocean underline dark:text-blue-400">
+                  beta, v{state.releases.beta.version}
+                </button>
+                , or{' '}
+              </>
+            ) : (
+              'For now, '
+            )}
             <a href="#build-from-source" className="font-medium text-ocean underline dark:text-blue-400">
               build it from source
             </a>
-            . Releases will appear here as soon as they are published.
+            .
           </Notice>
         )}
 
