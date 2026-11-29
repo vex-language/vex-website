@@ -8,7 +8,7 @@ import { Downloads } from '@/components/downloads';
 Vex comes as one download, the **Vex SDK**: the `vex` command with its standard library and runtime, the documentation, and on Windows and Linux the C toolchain `vex` builds programs with. Unpack it anywhere and add its `bin` folder to your `PATH`; nothing is installed elsewhere and nothing needs administrator rights.
 
 <Callout type="info" title="Supported systems">
-Vex runs on macOS (Apple silicon and Intel), Linux (x86-64) and Windows (x86-64). Vex is pre-release, and no version has been tagged yet: until the first release, [build from source](#build-from-source).
+Vex runs on macOS (Apple silicon and Intel), Linux (x86-64) and Windows (x86-64). Vex is pre-release: v0.2.0 is the first beta. Its downloads aren't signed yet, so macOS and Windows ask once before running them; see [First run](#first-run-on-macos-and-windows).
 </Callout>
 
 ## Download
@@ -77,6 +77,33 @@ Get-FileHash vex-sdk-*.zip         # Windows
 </Tabs>
 
 The folder can live anywhere, even in a path with spaces or on another drive: `vex` finds the toolchain next to itself, after following symbolic links, so a link to `vex` from `/usr/local/bin` works too.
+
+### First run on macOS and Windows
+
+Pre-release archives aren't signed or notarized yet, so the system may treat a `vex` downloaded with a browser as unknown software. If it does, clear that once, after unpacking:
+
+<Tabs items={['macOS', 'Windows']}>
+  <Tab value="macOS">
+    macOS marks browser downloads as quarantined. Unpacking the archive in Finder copies the mark to the files inside, and then the first run of `vex` says it can't be opened; unpacking with `tar` as shown above doesn't copy it. If you see that message, remove the mark from the SDK folder:
+
+    ```sh
+    xattr -dr com.apple.quarantine ~/sdk/vex-sdk
+    ```
+
+    An archive downloaded with `curl` isn't marked.
+  </Tab>
+  <Tab value="Windows">
+    Windows marks files downloaded from the internet, and unpacking can copy the mark to the files inside. Unblock the SDK folder:
+
+    ```powershell
+    Get-ChildItem C:\sdk\vex-sdk -Recurse | Unblock-File
+    ```
+
+    If SmartScreen still shows "Windows protected your PC", choose **More info**, then **Run anyway**.
+  </Tab>
+</Tabs>
+
+Signed and notarized downloads are planned, and these steps won't be needed then. Programs you build with `vex` aren't affected: they never carry the download mark.
 
 ### What's in the SDK
 

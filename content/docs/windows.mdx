@@ -132,7 +132,7 @@ The `PATH` change reaches only terminals opened after it. Open a new terminal, o
 
 ### SmartScreen or antivirus warnings
 
-Release builds of `vex.exe` are signed with Authenticode when the release has its signing keys. An unsigned build, such as one you built from source, may be held back by SmartScreen or scanned by antivirus software the first time it runs; programs you build yourself can be scanned too, which slows their first start.
+Pre-release builds of `vex.exe` aren't signed yet, so SmartScreen may hold them back the first time they run, and antivirus software may scan them. Unblock the unpacked SDK folder with `Unblock-File`, as [Install](/docs/install#first-run-on-macos-and-windows) shows, or choose **More info**, then **Run anyway**. Programs you build yourself can be scanned too, which slows their first start.
 
 ### No C compiler found
 

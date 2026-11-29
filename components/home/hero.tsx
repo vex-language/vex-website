@@ -22,7 +22,7 @@ export async function Hero() {
           <FadeIn>
             <p className="mb-6 flex items-center gap-2 text-sm font-medium text-fd-muted-foreground">
               <span className="size-1.5 rounded-full bg-ocean" />
-              Version 0.1 · Early development
+              Version 0.2 · Beta
             </p>
           </FadeIn>
           <FadeIn delay={0.08}>
