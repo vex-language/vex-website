@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { appName } from '@/lib/shared';
 
-export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://vexlang.web.app';
+export const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://vexlang.org';
 export const tagline = 'Readable code. Native speed.';
 export const siteDescription =
   'A compiled, statically typed, general-purpose programming language with readable syntax and native performance.';
