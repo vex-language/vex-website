@@ -7,7 +7,8 @@ import vexLightTheme from '@/lib/vex/theme-light.json';
 
 let highlighter: Promise<HighlighterCore> | null = null;
 
-function getHighlighter() {
+/// Returns the shared highlighter, which knows Vex and C and both playground themes.
+export function getHighlighter() {
   highlighter ??= (async () => {
     const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
       import('shiki/core'),
@@ -15,7 +16,7 @@ function getHighlighter() {
     ]);
     return createHighlighterCore({
       themes: [vexTheme as never, vexLightTheme as never],
-      langs: [vexGrammar as never],
+      langs: [vexGrammar as never, import('shiki/langs/c.mjs')],
       engine: createJavaScriptRegexEngine(),
     });
   })();

@@ -1,5 +1,6 @@
 'use client';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import type { ThemedTokenWithVariants } from 'shiki/core';
 import { Check, ChevronDown, Link2, LoaderCircle, Play, RotateCcw, Square } from 'lucide-react';
 import { InlineCode } from '@/components/pages/page-header';
 import { Button } from '@/components/ui/button';
@@ -16,7 +17,7 @@ import {
   type PlaygroundExample,
   type SessionEvent,
 } from '@/lib/playground';
-import { Editor } from './editor';
+import { Editor, getHighlighter } from './editor';
 
 type Panel = 'output' | 'problems' | 'c';
 
@@ -180,8 +181,8 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
 
   const tabs: { id: Panel; label: string }[] = [
     { id: 'output', label: 'Output' },
+    { id: 'c', label: 'Emit C' },
     { id: 'problems', label: problems ? `Problems (${problems})` : 'Problems' },
-    { id: 'c', label: 'C' },
   ];
 
   return (
@@ -292,8 +293,38 @@ function CView({ result, full, onToggle }: { result: EmitResult | null; full: bo
           </button>
         </p>
       )}
-      <pre className="whitespace-pre text-slate-800 dark:text-slate-300">{full || at < 0 ? c : c.slice(at)}</pre>
+      <CCode code={full || at < 0 ? c : c.slice(at)} />
     </>
+  );
+}
+
+/// C source highlighted in the playground's light and dark themes, shown plain until the highlighter is ready.
+function CCode({ code }: { code: string }) {
+  const [tokens, setTokens] = useState<{ code: string; lines: ThemedTokenWithVariants[][] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void getHighlighter().then((h) => {
+      if (live) setTokens({ code, lines: h.codeToTokensWithThemes(code, { lang: 'c', themes: { light: 'vex-day', dark: 'vex-night' } }) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [code]);
+  return (
+    <pre className="whitespace-pre text-slate-800 dark:text-slate-300">
+      {tokens?.code === code
+        ? tokens.lines.map((line, i) => (
+            <div key={i}>
+              {line.map((t, j) => (
+                <span key={j} className="vx-token" style={{ '--light': t.variants.light.color, '--dark': t.variants.dark.color } as CSSProperties}>
+                  {t.content}
+                </span>
+              ))}
+              {line.length === 0 && ' '}
+            </div>
+          ))
+        : code}
+    </pre>
   );
 }
 
