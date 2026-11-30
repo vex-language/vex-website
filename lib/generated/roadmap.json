@@ -835,13 +835,13 @@
           {
             "id": "V-188",
             "text": "`extern struct`: C structs passed and returned by value in extern calls, with C field layout, nested structs and fixed-size arrays",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
             "id": "V-189",
             "text": "C memory: a pointer type for C-owned buffers with typed reads and writes, `Bytes` passed to C as a pointer and length without a copy, and C strings borrowed or adopted without a copy",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
@@ -853,13 +853,13 @@
           {
             "id": "V-191",
             "text": "C enums, unions, bitfields and `#define` constants",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
             "id": "V-192",
             "text": "Variadic C functions such as `printf` and `open`, using C's default argument promotions",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           },
           {
@@ -902,31 +902,31 @@
           {
             "id": "V-501",
             "text": "Language server, `vex lsp`: errors as you type, hover, go-to-definition, find references, rename, autocomplete, signature help and quick fixes from the compiler's hints, for every editor",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
             "id": "V-502",
             "text": "`vex fmt` code formatter",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
             "id": "V-503",
             "text": "`vex new myapp` project template",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           },
           {
             "id": "V-505",
             "text": "`vex repl`: type a line, see its result (compiled behind the scenes)",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
             "id": "V-504",
             "text": "Debugging: line info in the generated C (`#line`) so lldb shows `.vx` lines",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
@@ -986,7 +986,7 @@
           {
             "id": "V-800",
             "text": "Cross builds: `vex build --target linux-arm64` and `linux-armv7` from any host, using the SDK's clang and musl",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
