@@ -175,7 +175,7 @@ vex build greet.vx -o greeter
 
 ## A project with modules
 
-A single file is fine for small programs. For anything bigger, make a project: a folder with a `package.toml` file. Each folder inside the project is a module, and the top folder is the root module, which holds `main`.
+A single file is fine for small programs. For anything bigger, make a project: a folder with a `package.toml` file. Each folder inside the project is a module, and the top folder is the root module, which holds `main`. `vex new todo` creates one with a `main.vx`, a test and a README to start from (see [vex new](/docs/tools/cli#vex-new)); here the files are written by hand to show each part.
 
 The project below is a small to-do list with two modules: `tasks` defines the data, and `report` formats it. It follows the same layout as the `store` example in the language repository.
 

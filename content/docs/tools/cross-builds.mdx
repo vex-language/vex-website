@@ -1,0 +1,130 @@
+---
+title: Cross builds
+description: Building for another system with vex build --target, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+---
+
+`vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
+
+```sh
+vex build --target linux-arm64 --sysroot ~/sysroots/linux-arm64 app.vx
+```
+
+```text title="Output"
+Built app for linux-arm64
+```
+
+The program is the same Vex code: `os.target`, `os.arch`, the branches of [platform conditionals](/docs/stdlib/os#platform-conditionals) and the `[c.<system>]` sections of `package.toml` all follow the target.
+
+## Targets
+
+| Target | System | What a build from another system needs |
+|---|---|---|
+| `linux-x64` | Linux on x86-64 | clang, lld and a Linux sysroot |
+| `linux-arm64` | Linux on 64-bit ARM, such as a Raspberry Pi 4 or 5 | clang, lld and a Linux sysroot |
+| `macos-arm64` | macOS on Apple silicon | A Mac with the Command Line Tools |
+| `macos-x64` | macOS on Intel | A Mac with the Command Line Tools |
+| `windows-x64` | Windows on x86-64 | `CC` set to the clang of LLVM-MinGW |
+
+Without `--target`, the program is built for the system `vex` runs on. `--target` is a flag of `vex build` only: `vex run` and `vex test` run what they build, so they always build for this system.
+
+An unknown target is a usage error, with exit status 2:
+
+```text
+vex: unknown target "ios"; use linux-x64, linux-arm64, macos-arm64, macos-x64, windows-x64
+```
+
+`linux-armv7`, 32-bit ARM, isn't supported yet: async functions and generators need a stack switch for it.
+
+## Linux targets
+
+A Linux target other than the host is built as a static program with musl, by clang and lld, so it runs on any Linux for that processor, whatever its C library. The C library comes from a sysroot: a folder with
+
+- musl's headers and static libraries, in `usr/include` and `usr/lib` (`crt1.o`, `libc.a`),
+- compiler-rt's builtins, `libclang_rt.builtins.a`, found in `usr/lib` where Alpine's `compiler-rt` package puts it, or GCC's `libgcc.a`,
+- and, for programs that import `vex:crypto`, OpenSSL's headers and static `libcrypto.a`.
+
+Name the sysroot with `--sysroot`, or with an environment variable so every build finds it:
+
+| Target | Variable |
+|---|---|
+| `linux-arm64` | `VEX_SYSROOT_LINUX_ARM64` |
+| `linux-x64` | `VEX_SYSROOT_LINUX_X64` |
+
+```sh
+export VEX_SYSROOT_LINUX_ARM64=~/sysroots/linux-arm64
+vex build --target linux-arm64 app.vx
+```
+
+`--sysroot` wins over the variable. Without either, the build stops and says what it needs:
+
+```text
+vex: building for linux-arm64 needs a sysroot with musl's headers and static libraries for it; name its folder with --sysroot or $VEX_SYSROOT_LINUX_ARM64 (see vex help build)
+```
+
+A folder that isn't a sysroot is refused too: `vex: the sysroot /nope has no musl C library: usr/lib/crt1.o is missing`.
+
+### Making a sysroot
+
+Alpine Linux's `musl-dev`, `compiler-rt`, `openssl-dev` and `openssl-libs-static` packages for the target, unpacked into one folder, make a sysroot. `tools/sysroot.sh` in the [vex-lang repository](https://github.com/vex-language/vex-lang) downloads and unpacks them:
+
+```sh
+tools/sysroot.sh linux-arm64 ~/sysroots/linux-arm64
+```
+
+```text title="Output"
+Unpacking musl-dev-1.2.6-r3.apk
+Unpacking compiler-rt-22.1.3-r0.apk
+Unpacking openssl-dev-3.5.9-r1.apk
+Unpacking openssl-libs-static-3.5.9-r1.apk
+```
+
+It needs `curl` and `tar`, and takes `linux-arm64` or `linux-x64`.
+
+### clang and lld
+
+On a Mac, Apple's clang compiles for Linux, and lld, the LLVM linker, comes from Homebrew:
+
+```sh
+brew install lld
+```
+
+On Linux, install `clang` and `lld` from the system's packages. `CC` picks another clang, as for every build; see [Environment variables](/docs/tools/cli#environment-variables).
+
+## Mac targets
+
+A Mac builds for either Mac processor with the Command Line Tools alone, no sysroot needed:
+
+```sh
+vex build --target macos-x64 app.vx -o app-intel
+```
+
+```text title="Output"
+Built app-intel for macos-x64
+```
+
+Mac programs can't be built on other systems, since they need Apple's SDK.
+
+## Windows target
+
+A Windows program built on macOS or Linux needs the clang of [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), named by `CC`. Without it, the build stops with `vex: building for windows-x64 on another system needs the clang of LLVM-MinGW; set CC to it`.
+
+## The program follows the target
+
+`os.target` and `os.arch` name the system the program is built for, not the one that built it. Built with `--target linux-arm64`, this prints `Target.linux Arch.arm64` on the Pi:
+
+```vex title="plat.vx"
+import "vex:os"
+
+fn main() {
+    println(os.target, os.arch)
+}
+```
+
+An `if` or `match` on them compiles only the branch for the target, and `package.toml` adds the `[c.linux]`, `[c.macos]` or `[c.windows]` section for the target's system to `[c]`. See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
+
+## See also
+
+- [The vex command](/docs/tools/cli#vex-build)
+- [vex:os](/docs/stdlib/os#platform-conditionals)
+- [C interop](/docs/projects/c-interop)
+- [Install](/docs/install)

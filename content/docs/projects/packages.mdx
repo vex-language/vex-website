@@ -130,7 +130,7 @@ Downloads are kept in one cache shared by every project: `~/.vex/pkg/<repository
 
 ## Writing a package
 
-A package is a project like any other:
+A package is a project like any other. `vex new --lib charts` creates one to start from, with a `pub` function and its test (see [vex new](/docs/tools/cli#vex-new)):
 
 1. Put the code in a git repository with a `package.toml` at its root, or at its `path` for a repository with several packages. The `name` in `[package]` is the name others import.
 2. Mark the declarations other projects may use with `pub`, and document them with `///` comments, which [`vex doc`](/docs/tools/doc) turns into pages.

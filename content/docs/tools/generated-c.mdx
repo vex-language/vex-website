@@ -429,7 +429,7 @@ for (int64_t _t9 = 0; _t9 < _t8 && _t9 < _t7->len; _t9++) {
 
 ## Debugging
 
-`vex build --debug` compiles without optimizations, with debug information, and keeps the generated C next to the program, so a debugger such as lldb or gdb can show the C source as it steps:
+`vex build --debug` compiles without optimizations, with debug information, and keeps the generated C next to the program. The debug information points at your `.vx` lines, through `#line` directives in the C, so a debugger such as lldb or gdb shows the Vex source and stops at breakpoints set by `.vx` line. [Debugging](/docs/tools/debugging) shows a session.
 
 ```sh
 vex build --debug add.vx
@@ -440,11 +440,11 @@ Built add
 Kept the C code in add.c
 ```
 
-The debug information points into `add.c`, the same C that `vex emit-c` prints. Your code is at the end, after `// --- Program ---`, and each function keeps its name with a prefix, as shown in [Functions and main](#functions-and-main): `add` is `fn_add`, and an underscore in a name is escaped, so `sum_first` is `fn_sum_ufirst`. A breakpoint goes on that name:
+The kept `add.c` is the C that `vex emit-c` prints, with a `#line` directive before each statement, and the debugger shows it for the code that comes from no Vex statement, such as the runtime. Your code is at the end, after `// --- Program ---`, and each function keeps its name with a prefix, as shown in [Functions and main](#functions-and-main): `add` is `fn_add`, and an underscore in a name is escaped, so `sum_first` is `fn_sum_ufirst`. A breakpoint can go on that name as well as on a line:
 
 ```text title="lldb ./add"
 (lldb) breakpoint set --name fn_add
-Breakpoint 1: where = add`fn_add + 20 at add.c:3456:19, address = 0x00000001000022bc
+(lldb) breakpoint set --file add.vx --line 2
 ```
 
 Local variables keep their names with a `v_` prefix, so `total` is `v_total`. Without `--debug` the C file is written to a temporary folder and deleted after the build.

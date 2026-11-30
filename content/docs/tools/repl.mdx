@@ -1,0 +1,120 @@
+---
+title: The REPL
+description: Trying Vex a line at a time with vex repl, how each line is compiled and run, multi-line input, the :type, :reset and :quit commands, imports, and what is kept between lines.
+---
+
+`vex repl` reads a line of Vex, runs it and shows the result. It is the quickest way to try an expression, check what a method returns or see the type the compiler infers, without writing a file.
+
+```sh
+vex repl
+```
+
+```text
+Vex 0.1.0-dev. Type :help for help.
+> 1 + 2
+3
+> let xs = [3, 1, 2]
+> xs.sorted()
+[1, 2, 3]
+> :type xs.first
+int?
+> fn double(x: int) -> int => x * 2
+> xs.map(double)
+[6, 2, 4]
+```
+
+Type a declaration, a statement or an expression and press Enter:
+
+- An expression shows its value, printed as `println` would.
+- A statement such as `let`, `var`, an assignment or a `for` loop runs, and shows only what it prints.
+- A declaration such as `fn`, `struct`, `enum`, `interface` or `import` is checked and kept for the lines that follow.
+
+## Lines that go on
+
+A line that leaves a bracket or a string open goes on to the next line, with the prompt `.` until it is closed:
+
+```text
+> struct Point {
+.     x: int
+.     y: int
+. }
+> Point(x: 1, y: 2)
+Point(x: 1, y: 2)
+> let words = [
+.     "a",
+.     "bb",
+. ]
+> words.map { it.len }
+[1, 2]
+```
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `:help` | Show the commands and how lines run |
+| `:type <expr>` | Show the type of an expression without running it |
+| `:reset` | Forget everything typed so far |
+| `:quit`, `:q` | Leave the REPL. The end of input, such as Ctrl-D, does the same |
+
+```text
+> var count = 0
+> count += 5
+> :type count > 2
+bool
+> :reset
+Cleared the session.
+> count
+error: unknown name 'count'
+ --> repl:1:1
+  |
+1 | count
+  | ^^^^^
+```
+
+## How lines run
+
+Each line is compiled together with the lines before it into a native program, which is built and run, as `vex run` would. The earlier lines run again with their output hidden, so a variable keeps the value it had:
+
+```text
+> let xs = [1, 2]
+> println("once")
+once
+> xs.len
+2
+```
+
+- Side effects of earlier lines happen again on every line, since they run again: a line that writes a file writes it again, and one that reads the clock reads it again.
+- Functions, types and imports are only checked when they are typed. They run when a later line calls them.
+- A line that fails, with a compile error or a runtime error, is forgotten, so the lines after it run as if it had never been typed.
+- A later `fn` or type with the same name replaces the earlier one, also for the earlier lines that run again.
+- A variable can't be declared twice: `'xs' is already declared; assign to it with xs = ..., or start over with :reset`.
+- Programs read no input: `input()` gives an empty string.
+
+```text
+> xs[5]
+error: index 5 is out of range for a list of length 2
+ --> repl:1
+> "a" + 1
+error: can't use '+' with string and int
+ --> repl:1:1
+  |
+1 | "a" + 1
+  | ^^^^^^^ put the value inside the string instead, e.g. "{count} items"
+```
+
+## Imports
+
+Standard library modules can be imported, and stay imported for the lines that follow:
+
+```text
+> import "vex:math"
+> math.sqrt(2.0)
+1.4142135623730951
+```
+
+## See also
+
+- [The vex command](/docs/tools/cli#vex-repl)
+- [Your first program](/docs/first-program)
+- [Language tour](/docs/tour)

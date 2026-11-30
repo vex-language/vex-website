@@ -1,0 +1,95 @@
+---
+title: Editor setup
+description: The vex lsp language server, what it does in an editor, how projects and single files are checked, setting it up in Neovim and Helix, and formatting on save.
+---
+
+`vex lsp` is the Vex language server. An editor starts it and talks to it over standard input and output with the Language Server Protocol, so one server works in every editor that speaks the protocol. It comes with `vex`; there is nothing else to install.
+
+## What it does
+
+| Feature | What you see |
+|---|---|
+| Diagnostics | Errors and warnings as you type, with the same messages and hints as `vex check` |
+| Hover | The type of a name and its `///` doc comment |
+| Go to definition | The declaration of a name, in your project, its packages or the standard library |
+| Find references | Every use of a name across the project |
+| Rename | A name and every use of it, across the project |
+| Completion | Local names, members after `.`, module names and `vex:` imports |
+| Signature help | The parameters of the call you are typing |
+| Quick fixes | The compiler's hints as edits, such as `did you mean 'count'?` |
+| Formatting | The document formatted as [`vex fmt`](/docs/tools/formatting) would, so the editor can format on save |
+
+A file inside a folder with a `package.toml` is checked with its whole project, its modules and its packages, as `vex check` would. Any other `.vx` file is checked on its own, like a single file given to `vex run`.
+
+## Setting it up
+
+Point the editor at the command `vex lsp` for files ending in `.vx`. `vex` must be on the `PATH` the editor sees; otherwise give its full path.
+
+<Tabs items={['Neovim', 'Helix']}>
+  <Tab value="Neovim">
+    In Neovim 0.11 or later, in `init.lua`:
+
+    ```lua title="init.lua"
+    vim.filetype.add({ extension = { vx = 'vex' } })
+    vim.lsp.config('vex', { cmd = { 'vex', 'lsp' }, filetypes = { 'vex' } })
+    vim.lsp.enable('vex')
+    ```
+
+    The first line tells Neovim that `.vx` files are Vex.
+  </Tab>
+  <Tab value="Helix">
+    In Helix's `languages.toml`:
+
+    ```toml title="languages.toml"
+    [language-server.vex]
+    command = "vex"
+    args = ["lsp"]
+
+    [[language]]
+    name = "vex"
+    scope = "source.vex"
+    file-types = ["vx"]
+    language-servers = ["vex"]
+    ```
+  </Tab>
+</Tabs>
+
+Any other editor with a Language Server Protocol client works the same way: run `vex lsp` for `.vx` files.
+
+<Callout type="info" title="Editor plugins">
+VS Code and JetBrains plugins, with highlighting, run and debug buttons and a test explorer, are on the [roadmap](/roadmap). Until then, Swift highlighting is a reasonable stand-in, since the two languages look alike.
+</Callout>
+
+## Format on save
+
+The server formats a whole document when the editor asks, the same way `vex fmt` does. A document with syntax errors is left as it is, so saving a half-written file never mangles it.
+
+<Tabs items={['Neovim', 'Helix']}>
+  <Tab value="Neovim">
+    ```lua title="init.lua"
+    vim.api.nvim_create_autocmd('BufWritePre', {
+      pattern = '*.vx',
+      callback = function() vim.lsp.buf.format() end,
+    })
+    ```
+  </Tab>
+  <Tab value="Helix">
+    Add `auto-format = true` to the `[[language]]` entry above:
+
+    ```toml title="languages.toml"
+    [[language]]
+    name = "vex"
+    scope = "source.vex"
+    file-types = ["vx"]
+    language-servers = ["vex"]
+    auto-format = true
+    ```
+  </Tab>
+</Tabs>
+
+## See also
+
+- [Formatting](/docs/tools/formatting)
+- [Compile errors](/docs/tools/compile-errors)
+- [The vex command](/docs/tools/cli#vex-lsp)
+- [Install](/docs/install)

@@ -358,7 +358,7 @@ The processor architecture the program is built for.
 - **Value:** `.arm64` or `.x64`.
 - **Errors:** None.
 
-The program is built for the system the compiler runs on, so these name the machine that ran `vex run` or `vex build`. There is no option to build for another system yet.
+The program is built for the system the compiler runs on, so these name the machine that ran `vex run` or `vex build`, unless `vex build --target` names another system: then they name the target, so `vex build --target linux-arm64` on a Mac gives `.linux` and `.arm64`. See [Cross builds](/docs/tools/cross-builds).
 
 ```vex title="platform.vx"
 import "vex:os"

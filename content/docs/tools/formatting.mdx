@@ -1,0 +1,106 @@
+---
+title: Formatting
+description: Formatting source files in the one Vex style with vex fmt, checking formatting in CI with --check, formatting standard input, the style rules, and formatting on save through the language server.
+---
+
+`vex fmt` rewrites `.vx` files in the one Vex style, so every project reads the same and nobody argues about spacing. It has no options for the style itself.
+
+```sh
+vex fmt                 # every .vx file in this folder and below
+vex fmt app.vx store    # one file, and every .vx file in store/
+vex fmt --check .       # list the files that aren't formatted, change nothing
+cat app.vx | vex fmt -  # format standard input to standard output
+```
+
+## An example
+
+```vex title="app.vx"
+struct Point{x:int
+y:int}
+
+
+fn  add(a:int,b:int)->int{
+  return a+b // sum
+}
+fn main(){
+let xs=[ 1,2,3 ]
+
+
+  if xs.len>2{println( add(xs[0],xs[1]) )}
+}
+```
+
+```sh
+vex fmt app.vx
+```
+
+```vex title="app.vx after vex fmt"
+struct Point { x: int
+    y: int }
+
+fn add(a: int, b: int) -> int {
+    return a + b // sum
+}
+fn main() {
+    let xs = [1, 2, 3]
+
+    if xs.len > 2 { println(add(xs[0], xs[1])) }
+}
+```
+
+`vex fmt` changes spaces and blank lines, never where lines break: `struct Point { x: int` stays on one line because it was written that way. Put each field on its own line and it stays like that.
+
+## The style
+
+- Four spaces per level of indentation.
+- One space around binary operators such as `+`, `==` and `->`, after commas and colons, and inside braces: `{ a, b in a + b }`.
+- No space inside parentheses and brackets: `add(xs[0], xs[1])`, `[1, 2, 3]`.
+- Line breaks stay where they are. Runs of blank lines become one, and blank lines at the start and end of a block go.
+- Comments are kept, `//` and `///` alike.
+
+## Files and folders
+
+With no paths, `vex fmt` formats every `.vx` file in the current folder and the folders inside it. A folder given as a path is formatted the same way. Folders whose names start with a dot, such as `.git`, are skipped.
+
+Files are rewritten in place, and only when their formatting changes. Nothing is printed when every file formats.
+
+A file with a syntax error is left as it is, and the error is printed as `vex check` would, with exit status 1:
+
+```text
+error: expected an expression, found '}'
+ --> app.vx:1:21
+  |
+1 | fn main() { let x = }
+  |                     ^
+```
+
+## Checking in CI
+
+`--check` lists the files that aren't formatted, one per line, and changes nothing. The exit status is 1 when it lists any, so a CI step fails until they are formatted:
+
+```sh
+vex fmt --check .
+```
+
+```text title="Output"
+app.vx
+store/cart.vx
+```
+
+## Standard input
+
+With `-` as the path, `vex fmt` reads the source from standard input and prints the formatted result to standard output. This is how editors and other tools can format a buffer that isn't saved:
+
+```sh
+vex fmt - < app.vx > app.formatted.vx
+```
+
+## Formatting on save
+
+The [language server](/docs/tools/editors) formats documents the same way, so an editor that speaks the Language Server Protocol can format each `.vx` file as it is saved. See [Format on save](/docs/tools/editors#format-on-save).
+
+## See also
+
+- [Editor setup](/docs/tools/editors)
+- [The vex command](/docs/tools/cli#vex-fmt)
+- [API docs](/docs/tools/doc)

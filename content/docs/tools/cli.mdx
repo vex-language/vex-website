@@ -1,9 +1,9 @@
 ---
 title: The vex command
-description: Every vex subcommand, argument and flag, how file and project mode work, where binaries go, packages, API docs, checking the toolchain, debug, trace and sanitizer builds, exit codes, and the environment variables the compiler and runtime read.
+description: Every vex subcommand, argument and flag, how file and project mode work, creating projects, where binaries go, cross builds, formatting, the REPL and the language server, packages, API docs, checking the toolchain, debug, trace and sanitizer builds, exit codes, and the environment variables the compiler and runtime read.
 ---
 
-`vex` is the compiler and toolchain in one command. It checks Vex source, translates it to C, calls a C compiler to build a native executable, and can run the result right away. It also fetches packages, writes API documentation and checks the tools it builds with. This page documents every subcommand as of version `0.1.0-dev`.
+`vex` is the compiler and toolchain in one command. It checks Vex source, translates it to C, calls a C compiler to build a native executable, and can run the result right away. It also creates projects, formats source files, runs a REPL and a language server for editors, fetches packages, writes API documentation and checks the tools it builds with. This page documents every subcommand as of version `0.1.0-dev`.
 
 ## Overview
 
@@ -13,24 +13,24 @@ vex <command> [arguments]
 
 | Command | What it does |
 |---|---|
+| [`vex new [--lib] <name>`](#vex-new) | Create a project |
 | [`vex run [flags] [file or folder] [-- args]`](#vex-run) | Compile and run a program |
 | [`vex build [file or folder] [-o out] [flags]`](#vex-build) | Build a native executable |
 | [`vex emit-c [file or folder]`](#vex-emit-c) | Print the generated C code |
 | [`vex check [file or folder]`](#vex-check) | Check a program for errors without building it |
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
 | [`vex get [flags] [repo[@version]]...`](#vex-get) | Add dependencies and lock their versions |
+| [`vex repl`](#vex-repl) | Type lines of Vex and see their results |
+| [`vex fmt [--check] [paths \| -]`](#vex-fmt) | Format source files |
 | [`vex doc [path] [name]`](#vex-doc) | Show or write the API documentation |
 | [`vex doctor [-v]`](#vex-doctor) | Check the tools Vex builds with |
+| [`vex lsp`](#vex-lsp) | Run the language server for editors |
 | [`vex ast <file>`](#vex-ast) | Print the syntax tree of one source file |
 | [`vex tokens <file>`](#vex-tokens) | Print the tokens of one source file |
 | [`vex version`](#vex-version) | Print the Vex version |
 | [`vex help [command]`](#vex-help) | Show help |
 
 There are no global flags other than `-h`/`--help` (the same as `vex help`) and `-v`/`--version` (the same as `vex version`).
-
-<Callout type="warn" title="Planned">
-There is no `vex fmt` or `vex new` yet.
-</Callout>
 
 ## File mode and project mode
 
@@ -52,6 +52,79 @@ name = "emptyproj"
 ```
 
 Project structure and `package.toml` are covered in [Modules and projects](/docs/projects/modules).
+
+## vex new
+
+```text
+vex new [--lib] <name>
+```
+
+Creates a project in a new folder, ready for `vex run`, `vex test` and `vex build`:
+
+```sh
+vex new hello
+```
+
+```text title="Output"
+Created the program hello in hello
+
+  cd hello
+  vex run
+```
+
+<Files>
+  <Folder name="hello" defaultOpen>
+    <File name="package.toml" />
+    <File name="main.vx" />
+    <File name="main_test.vx" />
+    <File name="README.md" />
+    <File name=".gitignore" />
+  </Folder>
+</Files>
+
+| File | What it holds |
+|---|---|
+| `package.toml` | The package name and version `0.1.0` |
+| `main.vx` | `fn main()` and a documented function it calls |
+| `main_test.vx` | A test of that function, run by `vex test` |
+| `README.md` | How to run, test and build it |
+| `.gitignore` | The program `vex build` writes, with its `.c` and `.dSYM` from `--debug`, and `doc/` from `vex doc` |
+
+```vex title="hello/main.vx"
+/// Returns a greeting for [name].
+fn greet(name: string) -> string => "Hello, {name}!"
+
+fn main() {
+    println(greet("world"))
+}
+```
+
+```vex title="hello/main_test.vx"
+test "greets by name" {
+    expect(greet("Ann") == "Hello, Ann!")
+}
+```
+
+| Flag | Effect |
+|---|---|
+| `--lib` | Create a package for other projects to import, instead of a program |
+
+With `--lib`, the project is a [package](/docs/projects/packages) with no `main`: `<name>.vx` holds a `pub` function and `<name>_test.vx` its test, and the README shows how to import it with `import "package:<name>"`. Run its tests with `vex test`.
+
+```sh
+vex new --lib charts
+```
+
+```text title="Output"
+Created the package charts in charts
+
+  cd charts
+  vex test
+```
+
+- The folder is named after the last part of the path, which is also the package name: `vex new tools/report` creates `tools/report` with `name = "report"`. Its parent folders are created as needed.
+- The name must be a valid package name: letters, digits and `_`, not starting with a digit and not a keyword. Otherwise `vex new` suggests one and exits with status 2: `vex: 'My-App' isn't a valid package name; use letters, digits and _, not starting with a digit or being a keyword, such as My_App`.
+- The folder may already exist only when it is empty: `vex: hello already exists and isn't empty; choose another name`.
 
 ## vex run
 
@@ -140,10 +213,12 @@ Builds a native executable and prints its path.
 |---|---|
 | `-o out` | Where to write the program (default: its name) |
 | `--traces` | List the calls that led to a runtime error; on with `--debug` |
-| `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3`, and keep the generated C next to the program as `<out>.c` |
+| `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `macos-arm64`, `macos-x64` or `windows-x64` (default: this one). See [Cross builds](/docs/tools/cross-builds) |
+| `--sysroot dir` | The C library of a Linux target; see [Cross builds](/docs/tools/cross-builds#linux-targets) |
+| `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3`, so a debugger shows the `.vx` source, and keep the generated C next to the program as `<out>.c` |
 | `--sanitize=list` | Build in sanitizers that stop the program at memory and other errors: `address`, `undefined` and `thread`, comma-separated |
 
-Flags can come before or after the target. See [Build modes](#build-modes) for `--traces`, `--debug` and `--sanitize`.
+Flags can come before or after the target. See [Build modes](#build-modes) for `--traces`, `--debug` and `--sanitize`, and [Cross builds](/docs/tools/cross-builds) for `--target` and `--sysroot`.
 
 ```sh
 vex build hello.vx
@@ -176,7 +251,17 @@ vex build -o bin/tool src/app.vx    # bin/tool
 vex: building would replace the source file h; choose another name with -o
 ```
 
-The executable is self-contained: the runtime and garbage collector are compiled into it, and it depends only on the C library and the system math and thread libraries. Copy it to another machine with the same operating system and CPU architecture and it runs there. Built with the Linux SDK's toolchain, it is a static executable that runs on any x86-64 Linux, whatever its C library. There is no cross-compilation option yet.
+The executable is self-contained: the runtime and garbage collector are compiled into it, and it depends only on the C library and the system math and thread libraries. Copy it to another machine with the same operating system and CPU architecture and it runs there. Built with the Linux SDK's toolchain, it is a static executable that runs on any x86-64 Linux, whatever its C library. To build for another system, such as `linux-arm64` from a Mac, use `--target`:
+
+```sh
+vex build --target linux-arm64 --sysroot ~/sysroots/linux-arm64 app.vx
+```
+
+```text title="Output"
+Built app for linux-arm64
+```
+
+[Cross builds](/docs/tools/cross-builds) covers the targets, Linux sysroots and what each needs.
 
 Builds are optimized with `-O3` unless `--debug` is given. A plain build leaves [stack traces](/docs/tools/runtime-errors#stack-traces) out, since recording each call slows down programs made of many small calls; add `--traces` to keep them.
 
@@ -284,6 +369,44 @@ Each repository is added to the `[dependencies]` of `package.toml` under the nam
 
 `vex run`, `vex build`, `vex test` and `vex check` then use exactly the versions in `package.lock`, downloading any that are missing from the cache. [Packages](/docs/projects/packages) covers versions, the lock file and the cache in full.
 
+## vex repl
+
+```text
+vex repl
+```
+
+Reads lines of Vex, runs each one and shows the result. An expression shows its value, a line that leaves a bracket or string open goes on to the next, and `:type` shows a type without running anything:
+
+```text
+> let xs = [3, 1, 2]
+> xs.sorted()
+[1, 2, 3]
+> :type xs.first
+int?
+```
+
+Each line is compiled into a native program with the earlier ones, which run again with their output hidden. `:help` lists the commands, `:reset` forgets everything and `:quit` leaves. [The REPL](/docs/tools/repl) covers it in full.
+
+## vex fmt
+
+```text
+vex fmt [--check] [paths | -]
+```
+
+Formats `.vx` files in the one Vex style, rewriting them in place. A folder is formatted with every `.vx` file inside it, skipping folders whose names start with a dot; with no paths, the current folder is.
+
+| Flag | Effect |
+|---|---|
+| `--check` | List the files that aren't formatted, and change nothing; exit with status 1 if there are any |
+
+```sh
+vex fmt                     # the .vx files in this folder and below
+vex fmt --check .           # list unformatted files and exit 1, for CI
+cat app.vx | vex fmt -      # format standard input to standard output
+```
+
+With `-`, the source is read from standard input and the result printed. A file with a syntax error is left as it is, and the error is printed with exit status 1. [Formatting](/docs/tools/formatting) describes the style.
+
 ## vex doc
 
 ```text
@@ -342,6 +465,16 @@ Doctor summary (to see all details, run vex doctor -v):
 | `-v`, `--verbose` | Show where each tool was found, such as which C compiler was chosen and whether it came with the Vex SDK, and more details |
 
 Only a missing or broken C toolchain is an error, with exit status 1. Problems with git, Xcode and the Android tools are warnings with a line saying how to fix them, and the exit status stays 0, so `vex doctor` can run in scripts and CI.
+
+## vex lsp
+
+```text
+vex lsp
+```
+
+Runs the Vex language server, which an editor starts and talks to over standard input and output with the Language Server Protocol. It shows errors and warnings as you type, the type and doc comment of a name on hover, goes to definitions, finds references, renames across the project, completes names and members, shows the parameters of a call, offers quick fixes for the compiler's hints, and formats documents as `vex fmt` does, so the editor can format on save.
+
+A file inside a folder with a `package.toml` is checked with its whole project; any other file is checked on its own. [Editor setup](/docs/tools/editors) shows how to point Neovim, Helix and other editors at it.
 
 ## vex ast
 
@@ -434,14 +567,18 @@ Vex is a compiled language for native apps.
 Usage: vex <command> [arguments]
 
 Commands:
+  new [--lib] <name>     Create a project
   run [flags] [file or folder] [-- args] Compile and run a program
   build [file or folder] [-o out] [flags] Build a native executable
   emit-c [file or folder] Print the generated C code
   check [file or folder] Check a program for errors
   test [file or folder] [flags] Run the program's tests
   get [flags] [repo[@version]]... Add dependencies and lock their versions
+  repl                   Type lines of Vex and see their results
+  fmt [--check] [paths | -] Format source files
   doc [path] [name]      Show or write the API documentation
   doctor [-v]            Check the tools Vex builds with
+  lsp                    Run the language server for editors
   ast <file>             Print the syntax tree of a source file
   tokens <file>          Print the tokens of a source file
   version                Print the Vex version
@@ -450,7 +587,7 @@ Commands:
 Run 'vex help <command>' for details.
 ```
 
-`vex help <command>` prints the usage line of one command and what it does, and for `run`, `build`, `test`, `get`, `doc` and `doctor` their flags and the environment variables they read:
+`vex help <command>` prints the usage line of one command and what it does, followed, where the command has them, by its flags, the environment variables it reads and details of how it works:
 
 ```text title="vex help build"
 Usage: vex build [file or folder] [-o out] [flags]
@@ -460,6 +597,9 @@ Build a native executable.
 Flags:
   -o out            where to write the program (default: its name)
   --traces          list the calls that led to a runtime error; on with --debug
+  --target os-arch  the system to build for: linux-x64, linux-arm64,
+                    macos-arm64, macos-x64 or windows-x64 (default: this one)
+  --sysroot dir     the C library of a Linux target (see below)
   --debug           compile without optimizations and with debug information
                     (-O0 -g) instead of -O3
   --sanitize=list   build in sanitizers that stop the program at memory and
@@ -471,14 +611,24 @@ Environment:
                     next to vex in toolchain/bin, then clang, cc or gcc)
   VEX_CFLAGS        more flags for the C compiler, after the others, so they
                     can override them, e.g. VEX_CFLAGS="-march=native"
+  VEX_SYSROOT_LINUX_ARM64, VEX_SYSROOT_LINUX_X64
+                    the sysroot of a Linux target when --sysroot isn't given
 
-With --debug, the generated C is kept next to the program as <out>.c, so a
-debugger can step through it.
+With --debug, a debugger such as lldb or gdb shows the Vex source: set
+breakpoints by .vx line (breakpoint set --file app.vx --line 12) and step from
+statement to statement. The generated C is kept next to the program as
+<out>.c, for the code that comes from no statement, such as the runtime.
 
 Runtime errors show their source line. Stack traces, on for vex run and vex
 test, cost time in programs made of many small calls, so a build leaves them
 out unless --traces or --debug is given.
+
+Cross builds: os.target, os.arch and the [c.<target>] sections of
+package.toml follow --target.
+...
 ```
+
+The rest of `vex help build` lists what each kind of target needs; see [Cross builds](/docs/tools/cross-builds).
 
 ```text title="vex help test"
 Usage: vex test [file or folder] [flags]
@@ -531,7 +681,7 @@ vex build --traces app.vx
 
 ### --debug
 
-`--debug` turns off optimizations and adds debug information, so a debugger such as lldb or gdb can show every variable and step line by line. With `vex build`, the generated C is also kept next to the program as `<out>.c`, and debug information points into it:
+`--debug` turns off optimizations and adds debug information that points at the `.vx` source, so a debugger such as lldb or gdb stops at breakpoints set by `.vx` line, shows every variable and steps from statement to statement. With `vex build`, the generated C is also kept next to the program as `<out>.c`, for the code that comes from no Vex statement, such as the runtime:
 
 ```sh
 vex build --debug app.vx
@@ -551,7 +701,13 @@ Built bin/tool
 Kept the C code in bin/tool.c
 ```
 
-On macOS, clang also writes the debug information into a folder next to the program, such as `app.dSYM`. If `<out>.c` would be the source file itself, the build stops with `vex: keeping the C would replace <file>; choose another name with -o`. [Generated C](/docs/tools/generated-c#debugging) explains how to find your code in the C file.
+On macOS, clang also writes the debug information into a folder next to the program, such as `app.dSYM`. `--debug` never overwrites a C file it didn't write: if `<out>.c` is the source file itself, or a `.c` file that an earlier debug build didn't write, the build stops and asks for another name with `-o`:
+
+```text
+vex: keeping the C would replace app.c, which an earlier debug build didn't write; choose another name with -o
+```
+
+[Debugging](/docs/tools/debugging) shows a session in lldb and gdb.
 
 `vex run --debug` and `vex test --debug` build the same way, in a temporary folder that is deleted afterwards.
 
@@ -632,8 +788,8 @@ On macOS the sanitizer ends the program with an abort signal, so `vex run` adds 
 | Code | Meaning |
 |---|---|
 | 0 | Success. For `vex run`, the program exited with 0. For `vex test`, every test passed or there were none |
-| 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test or a `-filter` that matched nothing. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs |
-| 2 | Usage error: an unknown command, an unknown flag, a missing `-o` or `-filter` value, too many targets, or a bad `--sanitize` list |
+| 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test or a `-filter` that matched nothing. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler |
+| 2 | Usage error: an unknown command, an unknown flag, a missing `-o` or `-filter` value, too many targets, a bad `--sanitize` list, an unknown or unsupported `--target`, or a name `vex new` can't use |
 | any | `vex run` passes on the program's exit status: 1 after a runtime error or an error escaping `main`, the value given to `os.exit`, or 128 plus the signal number |
 
 Usage errors print the command's usage line:
@@ -645,7 +801,7 @@ Run 'vex help' for a list of commands.
 
 ```text
 flag needs an argument: -o
-Usage: vex build [file or folder] [-o output] [--traces] [--debug] [--sanitize=list]
+Usage: vex build [file or folder] [-o output] [--target os-arch] [--sysroot dir] [--traces] [--debug] [--sanitize=list]
 ```
 
 ```text
@@ -669,6 +825,7 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 | `CC` | The C compiler to use, which may be a full path with spaces or include arguments, such as `CC="clang -v"`. When unset, `vex` uses the clang of the [Vex SDK](/docs/install), in `toolchain/bin` next to the folder of the real `vex` binary, then the first of `clang`, `cc` and `gcc` found on the `PATH`. `vex doctor -v` shows which one was chosen. |
 | `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `~/.vex/pkg`). |
 | `VEX_CFLAGS` | Extra flags for the C compiler, split at spaces and added after the default and build-mode flags, so they can override them, for example `VEX_CFLAGS="-march=native"`. |
+| `VEX_SYSROOT_LINUX_ARM64`, `VEX_SYSROOT_LINUX_X64` | The sysroot for a [cross build](/docs/tools/cross-builds#linux-targets) to that Linux target when `--sysroot` isn't given. |
 | `NO_COLOR` | When set to any non-empty value, diagnostics are printed without color. Color is also off when standard error isn't a terminal. |
 
 If no C compiler is found, every build fails with:
@@ -716,6 +873,11 @@ gc: 7 collections, 31250 KB allocated, 4096 KB peak heap, 2578 KB live, 4160 KB 
 
 ## See also
 
+- [Cross builds](/docs/tools/cross-builds)
+- [Debugging](/docs/tools/debugging)
+- [Formatting](/docs/tools/formatting)
+- [Editor setup](/docs/tools/editors)
+- [The REPL](/docs/tools/repl)
 - [Install](/docs/install)
 - [Your first program](/docs/first-program)
 - [Modules and projects](/docs/projects/modules)
