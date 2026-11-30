@@ -2076,7 +2076,7 @@ More: [Standard library](/docs/stdlib).
 
 ## C interop
 
-`extern fn` declares a C function, which Vex calls directly with no header and no glue code. Strings, sized numbers such as `int32`, optional strings and closures convert at the call.
+`extern fn` declares a C function, which Vex calls directly with no header and no glue code. Strings, sized numbers such as `int32`, optional strings and closures convert at the call, and functions such as `printf` take `...`.
 
 ```vex title="extern.vx"
 extern fn strlen(s: string) -> int
@@ -2097,6 +2097,8 @@ not set
 [1, 2, 3]
 7
 ```
+
+C structs and unions pass by value as `extern struct` and `extern union`, with fixed-size arrays such as `[4 of uint8]` and bitfields. `extern enum` declares a C enum, `extern const` reads a `#define`, `Pointer<int32>` reads and writes C buffers, and `Bytes` reach C without a copy. See [C interop](/docs/projects/c-interop).
 
 A project can build its own C files, listed in the `[c]` section of `package.toml`. `as "name"` calls a C function under a different name, a `fn` parameter passes a Vex closure to C as a callback, and `export fn` lets C call Vex.
 

@@ -444,6 +444,7 @@ flags = [
     "-DSTORE_DEBUG=1",
     "-Inative",
 ]
+headers = ["native/glue.h"]
 
 [c.macos]
 sources = ["native/clipboard_mac.m"]
@@ -486,6 +487,7 @@ C and Objective-C code built into the program, and libraries to link. Every valu
     libs: { type: '[string]', description: 'Libraries to link, by name without -l: "z" links -lz.' },
     frameworks: { type: '[string]', description: 'Apple frameworks to link, by name: "Foundation" links -framework Foundation. macOS only.' },
     flags: { type: '[string]', description: 'Extra flags for the C compiler. Only some forms are allowed; see below.' },
+    headers: { type: '[string]', description: 'C headers that extern const declarations read their values from, by a path inside the project or a name the C compiler finds, such as "sqlite3.h". The C standard headers are always included.' },
   }}
 />
 
