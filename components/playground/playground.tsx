@@ -12,12 +12,13 @@ import {
   runUrl,
   sendInput,
   type CheckResult,
+  type EmitResult,
   type PlaygroundExample,
   type SessionEvent,
 } from '@/lib/playground';
 import { Editor } from './editor';
 
-type Panel = 'output' | 'problems';
+type Panel = 'output' | 'problems' | 'c';
 
 /// What the terminal shows: nothing yet, or a session, which is live while the program runs on the service.
 type Terminal =
@@ -37,7 +38,10 @@ function startingPoint(examples: PlaygroundExample[]) {
   return { exampleId: e.id, source: e.code };
 }
 
-/// The Vex playground: edit a program, check it as you type, and run it.
+// The generated C starts with the runtime library; the program's own code follows this line.
+const programMarker = '// --- Program ---';
+
+/// The Vex playground: edit a program, check it as you type, see its generated C, and run it.
 export function Playground({ examples }: { examples: PlaygroundExample[] }) {
   const [initial] = useState(() => startingPoint(examples));
   const [exampleId, setExampleId] = useState(initial.exampleId);
@@ -47,6 +51,8 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
   const [compiler, setCompiler] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [version, setVersion] = useState('');
   const [check, setCheck] = useState<CheckResult | null>(null);
+  const [emitted, setEmitted] = useState<EmitResult | null>(null);
+  const [fullC, setFullC] = useState(false);
   const [terminal, setTerminal] = useState<Terminal>({ kind: 'idle' });
   const [running, setRunning] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -77,6 +83,13 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
     const t = setTimeout(() => void loadCompiler().then((v) => setCheck(v.check(source))), 250);
     return () => clearTimeout(t);
   }, [source, compiler]);
+
+  // Translates the program to C while the C tab is open.
+  useEffect(() => {
+    if (compiler !== 'ready' || panel !== 'c') return;
+    const t = setTimeout(() => void loadCompiler().then((v) => setEmitted(v.emitC(source))), 250);
+    return () => clearTimeout(t);
+  }, [source, compiler, panel]);
 
   const problems = check && !check.ok ? (check.messages.match(/^error: /gm)?.length ?? 1) : 0;
 
@@ -168,6 +181,7 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
   const tabs: { id: Panel; label: string }[] = [
     { id: 'output', label: 'Output' },
     { id: 'problems', label: problems ? `Problems (${problems})` : 'Problems' },
+    { id: 'c', label: 'C' },
   ];
 
   return (
@@ -245,6 +259,8 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
           <div className="min-h-0 flex-1 overflow-auto px-6 py-5 font-mono text-[13px] leading-[23px] [font-variant-ligatures:none]">
             {panel === 'output' ? (
               <TerminalView terminal={terminal} readsInput={readsInput(source)} onType={type} />
+            ) : panel === 'c' ? (
+              <CView result={emitted} full={fullC} onToggle={() => setFullC(!fullC)} />
             ) : check && !check.ok ? (
               <pre className="whitespace-pre-wrap text-rose-600 dark:text-rose-300">{check.messages}</pre>
             ) : (
@@ -254,6 +270,30 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
         </div>
       </div>
     </div>
+  );
+}
+
+/// Generated C, showing the program's own code unless [full] is set.
+function CView({ result, full, onToggle }: { result: EmitResult | null; full: boolean; onToggle: () => void }) {
+  if (!result) return <p className="font-sans text-sm text-slate-500">Generating…</p>;
+  if (!result.ok) return <p className="font-sans text-sm text-slate-500">Fix the problems in the program to see its C.</p>;
+  const c = result.c;
+  const at = c.indexOf(programMarker);
+  const runtimeLines = at > 0 ? c.slice(0, at).split('\n').length - 1 : 0;
+  return (
+    <>
+      {runtimeLines > 0 && (
+        <p className="mb-3 font-sans text-xs text-slate-500">
+          {full
+            ? 'The whole file, runtime library included.'
+            : `The program's own code. The ${runtimeLines.toLocaleString('en-US')} lines of runtime library before it are hidden.`}{' '}
+          <button type="button" onClick={onToggle} className="font-semibold text-ocean hover:underline dark:text-sky">
+            {full ? 'Show only the program' : 'Show the whole file'}
+          </button>
+        </p>
+      )}
+      <pre className="whitespace-pre text-slate-800 dark:text-slate-300">{full || at < 0 ? c : c.slice(at)}</pre>
+    </>
   );
 }
 
