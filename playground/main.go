@@ -1,5 +1,5 @@
 // Command playground exposes the Vex compiler front end to the browser as
-// WebAssembly, so programs are checked without a server.
+// WebAssembly: checking a program and translating it to C, without a server.
 package main
 
 import (
@@ -9,6 +9,7 @@ import (
 	"syscall/js"
 	"testing/fstest"
 
+	"github.com/vex-language/vex-lang/compiler/codegen"
 	"github.com/vex-language/vex-lang/compiler/diag"
 	"github.com/vex-language/vex-lang/compiler/modules"
 	"github.com/vex-language/vex-lang/compiler/types"
@@ -19,9 +20,9 @@ var version = "dev"
 
 const fileName = "main.vx"
 
-// Checks [src] as a single-file program. Returns the diagnostics as the
-// command line prints them.
-func check(src string) (ok bool, messages string) {
+// Compiles [src] as a single-file program. Returns the generated C when
+// [emit] is set, and the diagnostics as the command line prints them.
+func compile(src string, emit bool) (ok bool, c string, messages string) {
 	var out strings.Builder
 	fsys := fstest.MapFS{fileName: {Data: []byte(src)}}
 	prog, err := modules.LoadFS(fsys, fileName, fileName, false)
@@ -31,14 +32,18 @@ func check(src string) (ok bool, messages string) {
 		}
 	}
 	if err == nil {
-		if _, err = types.CheckProgram(prog); err == nil {
-			return true, out.String()
+		var info *types.Info
+		if info, err = types.CheckProgram(prog); err == nil {
+			if emit {
+				c = codegen.Generate(info, fileName)
+			}
+			return true, c, out.String()
 		}
 	}
 	var list diag.List
 	if !errors.As(err, &list) {
 		fmt.Fprintf(&out, "vex: %v\n", err)
-		return false, out.String()
+		return false, "", out.String()
 	}
 	list.Sort()
 	for i, d := range list {
@@ -50,15 +55,22 @@ func check(src string) (ok bool, messages string) {
 	if len(list) > 1 {
 		fmt.Fprintf(&out, "\n%d errors\n", len(list))
 	}
-	return false, out.String()
+	return false, "", out.String()
+}
+
+func result(ok bool, c, messages string) map[string]any {
+	return map[string]any{"ok": ok, "c": c, "messages": messages}
 }
 
 func main() {
 	js.Global().Set("vex", js.ValueOf(map[string]any{
 		"version": version,
 		"check": js.FuncOf(func(_ js.Value, args []js.Value) any {
-			ok, msg := check(args[0].String())
-			return map[string]any{"ok": ok, "messages": msg}
+			ok, _, msg := compile(args[0].String(), false)
+			return result(ok, "", msg)
+		}),
+		"emitC": js.FuncOf(func(_ js.Value, args []js.Value) any {
+			return result(compile(args[0].String(), true))
 		}),
 	}))
 	select {}

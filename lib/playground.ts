@@ -17,9 +17,15 @@ export interface CheckResult {
   messages: string;
 }
 
+/// The result of translating a program to C with the in-browser compiler.
+export interface EmitResult extends CheckResult {
+  c: string;
+}
+
 interface Compiler {
   version: string;
   check(src: string): CheckResult;
+  emitC(src: string): EmitResult;
 }
 
 declare global {
