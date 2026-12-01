@@ -16,6 +16,7 @@ vex <command> [arguments]
 | [`vex new [--lib] <name>`](#vex-new) | Create a project |
 | [`vex run [flags] [file or folder] [-- args]`](#vex-run) | Compile and run a program |
 | [`vex build [file or folder] [-o out] [flags]`](#vex-build) | Build a native executable |
+| [`vex deploy [file or folder] [user@host[:dir]] [flags] [-- args]`](#vex-deploy) | Run a program on a board over SSH |
 | [`vex emit-c [file or folder]`](#vex-emit-c) | Print the generated C code |
 | [`vex check [file or folder]`](#vex-check) | Check a program for errors without building it |
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
@@ -264,6 +265,29 @@ Built app for linux-arm64
 [Cross builds](/docs/tools/cross-builds) covers the targets, Linux sysroots and what each needs.
 
 Builds are optimized with `-O3` unless `--debug` is given. A plain build leaves [stack traces](/docs/tools/runtime-errors#stack-traces) out, since recording each call slows down programs made of many small calls; add `--traces` to keep them.
+
+## vex deploy
+
+```text
+vex deploy [file or folder] [user@host[:dir]] [flags] [-- args]
+```
+
+Builds the program for a board, `linux-arm64` unless `--target` names another, copies it there with `scp` and runs it with `ssh`, showing its output here and exiting with its exit status:
+
+```sh
+vex deploy app.vx pi@raspberrypi.local          # build, copy to /tmp, run, remove
+vex deploy . pi@raspberrypi.local:/home/pi/apps # the project in this folder
+vex deploy --no-run --keep app.vx pi@raspberrypi.local
+```
+
+| Flag | Effect |
+|---|---|
+| `--target os-arch` | The system to build for (default: `linux-arm64`) |
+| `--sysroot dir` | The C library of a Linux target |
+| `--no-run` | Copy the program without running it |
+| `--keep` | Leave the program on the board after it runs |
+
+A `[deploy]` section in `package.toml` can name the `host`, `target` and `dir`, so `vex deploy` alone deploys the project. [Deploying to a board](/docs/tools/cross-builds#deploying-to-a-board) covers it in full.
 
 ## vex check
 
@@ -572,6 +596,7 @@ Commands:
   new [--lib] <name>     Create a project
   run [flags] [file or folder] [-- args] Compile and run a program
   build [file or folder] [-o out] [flags] Build a native executable
+  deploy [file or folder] [user@host[:dir]] [flags] [-- args] Run a program on a board over SSH
   emit-c [file or folder] Print the generated C code
   check [file or folder] Check a program for errors
   test [file or folder] [flags] Run the program's tests
@@ -794,7 +819,7 @@ On macOS the sanitizer ends the program with an abort signal, so `vex run` adds 
 | 0 | Success. For `vex run`, the program exited with 0. For `vex test`, every test passed or there were none |
 | 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test or a `-filter` that matched nothing. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler |
 | 2 | Usage error: an unknown command, an unknown flag, a missing `-o`, `-filter` or `-timeout` value, too many targets, a bad `--sanitize` list, an unknown or unsupported `--target`, or a name `vex new` can't use |
-| any | `vex run` passes on the program's exit status: 1 after a runtime error or an error escaping `main`, the value given to `os.exit`, or 128 plus the signal number |
+| any | `vex run` and `vex deploy` pass on the program's exit status: 1 after a runtime error or an error escaping `main`, the value given to `os.exit`, or 128 plus the signal number |
 
 Usage errors print the command's usage line:
 

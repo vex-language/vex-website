@@ -510,6 +510,18 @@ Flags that could load code into the compiler, pass options to other tools or wri
 
 C code for one operating system. Each section takes the same keys as `[c]`. When the program is built for that system, its lists are added to those of `[c]`, and the sections for other systems are ignored, including their source files. The program is built for the system the compiler runs on, or the one `vex build --target` names (see [Cross builds](/docs/tools/cross-builds)). See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
 
+### `[deploy]`
+
+The board [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board) sends the project to when the command line names none:
+
+<TypeTable
+  type={{
+    host: { type: 'string', description: 'The board, as user@host or host, such as "pi@raspberrypi.local".' },
+    target: { type: 'string', description: 'The system to build for, such as "linux-armv7". Default: linux-arm64.' },
+    dir: { type: 'string', description: 'The folder on the board the program goes into. Default: /tmp.' },
+  }}
+/>
+
 ### `[dependencies]` and `[dev-dependencies]`
 
 `[dependencies]` lists the packages the project uses, one per line, as `name = { git = "...", version = "..." }` with an optional `path`. `vex get` writes these lines, and the exact versions go to `package.lock`. See [Packages](/docs/projects/packages). `[dev-dependencies]` is accepted, and its contents are skipped without being checked.

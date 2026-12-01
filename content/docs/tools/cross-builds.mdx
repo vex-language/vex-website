@@ -1,6 +1,6 @@
 ---
 title: Cross builds
-description: Building for another system with vex build --target, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
 ---
 
 `vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
@@ -127,6 +127,51 @@ Mac programs can't be built on other systems, since they need Apple's SDK.
 ## Windows target
 
 A Windows program built on macOS or Linux needs the clang of [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), named by `CC`. Without it, the build stops with `vex: building for windows-x64 on another system needs the clang of LLVM-MinGW; set CC to it`.
+
+## Deploying to a board
+
+`vex deploy` builds a program for a board, copies it there with `scp` and runs it with `ssh`, showing its output here:
+
+```sh
+vex deploy app.vx pi@raspberrypi.local
+vex deploy app.vx pi@raspberrypi.local:/home/pi/apps -- --verbose
+```
+
+```text
+vex deploy [file or folder] [user@host[:dir]] [flags] [-- args]
+```
+
+- The program is built for `linux-arm64` unless `--target` names another target, such as `linux-armv7`, with the sysroot from `--sysroot` or the target's variable, as for `vex build`.
+- The board is `user@host` or `host`, with an optional `:dir` naming the folder the program goes into (default `/tmp`).
+- The system's `ssh` and `scp` do the work, so `~/.ssh/config`, keys and agents apply as they do for `ssh` itself. On Windows it uses the OpenSSH client that comes with Windows.
+- Arguments after `--` go to the program. When this terminal is interactive, the program gets a terminal on the board too.
+- Ctrl+C stops the program on the board, and `vex deploy` exits with the program's exit status.
+
+| Flag | Effect |
+|---|---|
+| `--target os-arch` | The system to build for (default: `linux-arm64`) |
+| `--sysroot dir` | The C library of a Linux target |
+| `--no-run` | Copy the program without running it |
+| `--keep` | Leave the program on the board after it runs; otherwise it is removed |
+
+A project can name its board in `package.toml`, so that `vex deploy` alone deploys it:
+
+```toml title="package.toml"
+[package]
+name = "doorbell"
+
+[deploy]
+host = "pi@raspberrypi.local"
+target = "linux-arm64"
+dir = "/home/pi/apps"
+```
+
+Without a board on the command line or in `package.toml`, `vex deploy` stops with a usage error:
+
+```text
+vex: name the board to deploy to, such as: vex deploy pi@raspberrypi.local
+or set host in the [deploy] section of package.toml
+```
 
 ## The program follows the target
 
