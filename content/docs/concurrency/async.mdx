@@ -344,6 +344,7 @@ true false
 ### Where a task stops
 
 - A cancelled task stops at its next `await` that waits for a future or a timer. Code between two awaits always runs to the end, so a task never stops halfway through a statement.
+- The code after that `await` never runs, but the task's [deferred blocks](/docs/language/control-flow#defer) do, as Swift and Kotlin run `defer` and `finally`, so cleanup isn't skipped. An `await` inside a deferred block returns at once.
 - Work that never awaits runs to its end. A new task runs at once up to its first wait, so in the program below the loop is already finished when `cancel()` is called:
 
 ```vex title="cancel_late.vx"
@@ -370,6 +371,33 @@ async fn main() {
 
 ```text title="Output"
 counted 1000
+true
+```
+
+A deferred block still runs when the task is cancelled, so a connection or file it opened is closed:
+
+```vex title="cancel_defer.vx"
+import "vex:time"
+
+async fn download() {
+    println("connect")
+    defer { println("disconnect") }
+    await time.sleep(1000)
+    println("never")
+}
+
+async fn main() {
+    let f = download()
+    await time.sleep(10)
+    f.cancel()
+    await time.sleep(10)
+    println(f.isCancelled)
+}
+```
+
+```text title="Output"
+connect
+disconnect
 true
 ```
 
@@ -597,7 +625,7 @@ async fn main() {
 - A stream has no index, so `for await i, x in s` is an error.
 - `for await` needs a `Stream<T>`. A list, map or range takes a plain `for`, and a controller is read through its `stream` member.
 
-**Leaving the loop early stops the stream.** A `break`, a `return` or an error out of the loop body stops a stream function at its next `yield` or `await`, and the code after that point never runs. A stopped stream stays ended, so a later loop over it gets no values:
+**Leaving the loop early stops the stream.** A `break`, a `return` or an error out of the loop body stops a stream function at its next `yield` or `await`, and the code after that point never runs, though its deferred blocks do. A stopped stream stays ended, so a later loop over it gets no values:
 
 ```vex title="stop.vx"
 async fn naturals() -> Stream<int> {

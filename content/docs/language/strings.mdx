@@ -531,7 +531,7 @@ The length of a string is `len`; `count` always takes the text to look for.
 | `"aaa".replace("a", "bb")` | `"bbbbbb"` |
 | `"abc".substring(2, 2)` | `""` |
 | `"abc".substring(2, 5)` | stops the program: `substring(2, 5) is out of range for a string of length 3` |
-| `"abc".substring(2, 1)` | stops the program, since `from` is after `to` |
+| `"abc".substring(2, 1)` | `""`: a `from` after `to` gives an empty string |
 | `"abc"[1..]`, `"abc"[3..]` | `"bc"`, `""` |
 | `"abc"[1..9]` | stops the program: `range 1..9 is out of range for a string of length 3` |
 | `"abc".indexOf("")` | `0` |

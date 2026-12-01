@@ -258,7 +258,7 @@ apple pear fig
 2: fig
 ```
 
-With two names, the first is the index, counting from 0. A loop over a list visits the items it had when the loop started: items pushed inside the loop aren't visited, and the loop ends early if items are removed:
+With two names, the first is the index, counting from 0. A loop over a list visits the items it had when the loop started, as in Go: items pushed, inserted or removed inside the loop don't change what it visits. A value assigned in place with `xs[i] = v` is seen when the loop reaches it, unless the loop has already changed the list's length or order:
 
 ```vex title="forchange.vx"
 fn main() {
@@ -280,7 +280,7 @@ fn main() {
 
 ```text title="Output"
 1 2 3 [1, 2, 3, 9]
-1 2 3 [1, 2, 3]
+1 2 3 4 [1, 2, 3]
 ```
 
 To change elements in place, loop over the indexes: `for i in 0..xs.len { xs[i] *= 2 }`.
@@ -729,7 +729,7 @@ Ann is an adult
 
 ## defer
 
-A `defer` block runs when the block it is in ends, however it ends: at its last line, or through `return`, `throw`, `break`, `continue` or an error passed up by `try`. It keeps cleanup next to the code that needs it:
+A `defer` block runs when the block it is in ends, however it ends: at its last line, or through `return`, `throw`, `break`, `continue` or an error passed up by `try`. It also runs when an async task is [cancelled](/docs/concurrency/async#cancellation) at an `await`, and when a `for` or `for await` loop leaves a generator or stream before its end, which stops the generator at its `yield`. It keeps cleanup next to the code that needs it:
 
 ```vex title="defer.vx"
 fn load(name: string) throws -> string {
