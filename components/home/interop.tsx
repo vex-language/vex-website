@@ -7,22 +7,23 @@ const c = 'font-mono text-[13px] text-fd-foreground';
 
 const items: StatusItem[] = [
   { title: 'C functions and pointer types', detail: <><code className={c}>extern fn</code> and <code className={c}>extern type</code>, no headers needed</>, status: 'Available' },
-  { title: 'Callbacks and exports', detail: <>Vex closures passed to C, <code className={c}>export fn</code> called back from C</>, status: 'Available' },
+  { title: 'Structs, C memory and variadic calls', detail: 'Structs, enums and unions by value, buffers without copies, printf-style functions', status: 'Available' },
+  { title: 'Release functions', detail: <><code className={c}>release &quot;fn&quot;</code> frees C handles at <code className={c}>close()</code> or when unreachable</>, status: 'Available' },
+  { title: 'Callbacks and exports', detail: <>Vex closures passed to C, also from C&apos;s own threads, and <code className={c}>export fn</code></>, status: 'Available' },
   { title: 'Objective-C and Apple frameworks', detail: <><code className={c}>.m</code> files and <code className={c}>frameworks</code> in package.toml</>, status: 'Available' },
-  { title: 'Structs, C memory and variadic calls', detail: 'Structs by value, buffers without copies, printf-style functions', status: 'Planned' },
-  { title: 'Bindings generated from headers', detail: <><code className={c}>vex bind c</code>, then <code className={c}>vex bind ios</code> and <code className={c}>vex bind android</code></>, status: 'Planned' },
+  { title: 'Bindings generated from headers', detail: <><code className={c}>vex bind c</code> writes the declarations from a C header</>, status: 'Available' },
+  { title: 'iOS and Android bindings', detail: <><code className={c}>vex bind ios</code> and <code className={c}>vex bind android</code>, with the app phases</>, status: 'Planned' },
 ];
 
-const sample = `extern type Db as "sqlite3"
+const sample = `extern type Db as "sqlite3" release "sqlite3_close_v2"
 extern fn sqlite3_libversion() -> string
 extern fn db_open(path: string) -> Db?
 extern fn db_rows(db: Db, sql: string, row: fn(string))
-extern fn sqlite3_close(db: Db) -> int32
 
 fn main() {
     println("SQLite {sqlite3_libversion()}")
     guard let db = db_open("app.db") else { return }
-    defer { sqlite3_close(db) }
+    defer { db.close() }
 
     db_rows(db, "select name from users") { name in
         println(name)
@@ -42,7 +43,7 @@ export function Interop() {
         <Reveal>
           <StatusList items={items} />
           <p className="mt-4 text-sm leading-relaxed text-fd-muted-foreground">
-            Planned items are V-188 to V-195 on the roadmap. Each new piece of syntax is approved before it is built.
+            Wrapping a large C library is mostly generated, not written by hand. Bindings for iOS and Android frameworks are V-306 and V-405 on the roadmap.
           </p>
         </Reveal>
         <Reveal delay={0.08} className="min-w-0">
