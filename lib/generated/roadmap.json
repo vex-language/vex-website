@@ -1112,13 +1112,13 @@
           {
             "id": "V-811",
             "text": "Memory-mapped registers and interrupt handlers, if the spike shows the runtime fits",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
             "id": "V-812",
             "text": "`vex flash` and a serial monitor for supported boards",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           }
         ]
