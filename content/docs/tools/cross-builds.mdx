@@ -1,6 +1,6 @@
 ---
 title: Cross builds
-description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, including the experimental rp2040 microcontroller target, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
 ---
 
 `vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
@@ -25,13 +25,15 @@ The program is the same Vex code: `os.target`, `os.arch`, the branches of [platf
 | `macos-arm64` | macOS on Apple silicon | A Mac with the Command Line Tools |
 | `macos-x64` | macOS on Intel | A Mac with the Command Line Tools |
 | `windows-x64` | Windows on x86-64 | `CC` set to the clang of LLVM-MinGW |
+| `rp2040` | The RP2040 of a Raspberry Pi Pico, with no operating system (experimental) | clang, lld and compiler-rt's builtins for ARMv6-M; see [Microcontrollers](/docs/tools/microcontrollers) |
+| `mps2-an385` | The same runtime on the Cortex-M board QEMU emulates, for tests (experimental) | As for `rp2040` |
 
 Without `--target`, the program is built for the system `vex` runs on. `--target` is a flag of `vex build` only: `vex run` and `vex test` run what they build, so they always build for this system.
 
 An unknown target is a usage error, with exit status 2:
 
 ```text
-vex: unknown target "ios"; use linux-x64, linux-arm64, linux-armv7, macos-arm64, macos-x64, windows-x64
+vex: unknown target "ios"; use linux-x64, linux-arm64, linux-armv7, macos-arm64, macos-x64, windows-x64, rp2040, mps2-an385
 ```
 
 ## Linux targets
@@ -128,6 +130,16 @@ Mac programs can't be built on other systems, since they need Apple's SDK.
 
 A Windows program built on macOS or Linux needs the clang of [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), named by `CC`. Without it, the build stops with `vex: building for windows-x64 on another system needs the clang of LLVM-MinGW; set CC to it`.
 
+## Microcontrollers
+
+`--target rp2040` builds an experimental program for a Raspberry Pi Pico, with no operating system and a heap fixed at build time with `--heap`. The program is an ELF file, and `vex build` prints the flash and RAM it takes:
+
+```sh
+vex build --target rp2040 --heap 32k blink.vx
+```
+
+See [Microcontrollers](/docs/tools/microcontrollers) for what runs there and the toolchain it needs.
+
 ## Deploying to a board
 
 `vex deploy` builds a program for a board, copies it there with `scp` and runs it with `ssh`, showing its output here:
@@ -190,6 +202,7 @@ An `if` or `match` on them compiles only the branch for the target, and `package
 ## See also
 
 - [The vex command](/docs/tools/cli#vex-build)
+- [Microcontrollers](/docs/tools/microcontrollers)
 - [vex:os](/docs/stdlib/os#platform-conditionals)
 - [C interop](/docs/projects/c-interop)
 - [Install](/docs/install)
