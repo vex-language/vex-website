@@ -5,7 +5,8 @@
 #
 # Environment:
 #   VEX_VERSION   version to install, such as 0.2.0 (default: the newest release)
-#   VEX_CHANNEL   stable or beta (default: stable, or beta while there is no stable release)
+#   VEX_CHANNEL   stable, or beta for the newest release of any kind (default: stable,
+#                 or the newest release while there is no stable one)
 #   VEX_HOME      folder that receives vex-sdk (default: ~/sdk)
 #   VEX_NO_PATH   set to 1 to leave shell startup files alone
 
@@ -65,22 +66,22 @@ platform() {
     fi
 }
 
-# Prints the newest release tag of the channel in $1, read from the release list in $2.
-newest() {
-    awk -v want="$1" '
-        /^ *"tag_name":/ { tag = $2; gsub(/[",]/, "", tag) }
-        /^ *"draft":/ { draft = ($2 ~ /true/) }
-        /^ *"prerelease":/ {
-            if (!draft) {
-                if ($2 ~ /true/) { if (beta == "") beta = tag }
-                else if (stable == "") stable = tag
-            }
+# Prints the version of the newest stable release, or nothing while there is none.
+newest_stable() {
+    fetch "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$tmp/latest" 2>/dev/null || return 0
+    awk '{
+        name = $2
+        if (sub(/^vex-sdk-/, "", name) && sub(/-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$/, "", name)) {
+            print name
+            exit
         }
-        END {
-            if (want == "beta") print beta
-            else if (want == "stable") print stable
-            else print (stable != "" ? stable : beta)
-        }' "$2"
+    }' "$tmp/latest"
+}
+
+# Prints the version of the newest release of any kind.
+newest_any() {
+    fetch "https://github.com/$repo/releases.atom" "$tmp/feed" 2>/dev/null || return 0
+    sed -n 's|.*/releases/tag/v\([^"]*\)".*|\1|p' "$tmp/feed" | head -n 1
 }
 
 # Adds the folder $1 to the PATH in the startup file of the user's shell.
@@ -126,11 +127,15 @@ main() {
     version=${VEX_VERSION:-}
     version=${version#v}
     if [ -z "$version" ]; then
-        fetch "https://api.github.com/repos/$repo/releases?per_page=30" "$tmp/releases.json" ||
-            fail "couldn't read the release list; set VEX_VERSION, or download from $site/docs/install/downloads"
-        tag=$(newest "${VEX_CHANNEL:-}" "$tmp/releases.json")
-        [ -n "$tag" ] || fail "found no ${VEX_CHANNEL:-} release; see $site/docs/install/downloads"
-        version=${tag#v}
+        channel=${VEX_CHANNEL:-}
+        if [ "$channel" != beta ]; then
+            version=$(newest_stable)
+        fi
+        if [ -z "$version" ] && [ "$channel" != stable ]; then
+            version=$(newest_any)
+        fi
+        [ -n "$version" ] ||
+            fail "couldn't find the newest ${channel:+$channel }release; set VEX_VERSION, or download from $site/docs/install/downloads"
     fi
 
     file="vex-sdk-$version-$os-$arch.tar.xz"

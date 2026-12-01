@@ -4,7 +4,8 @@
 #
 # Environment:
 #   VEX_VERSION   version to install, such as 0.2.0 (default: the newest release)
-#   VEX_CHANNEL   stable or beta (default: stable, or beta while there is no stable release)
+#   VEX_CHANNEL   stable, or beta for the newest release of any kind (default: stable,
+#                 or the newest release while there is no stable one)
 #   VEX_HOME      folder that receives vex-sdk (default: %USERPROFILE%\sdk)
 #   VEX_NO_PATH   set to 1 to leave the user PATH alone
 
@@ -23,31 +24,35 @@ function Install-Vex {
         throw "vex install: no Vex SDK for $cpu processors; see $site/docs/install/source"
     }
 
-    $version = "$env:VEX_VERSION".TrimStart('v')
-    if (-not $version) {
-        try {
-            $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/releases?per_page=30" -Headers $agent
-        } catch {
-            throw "vex install: couldn't read the release list; set `$env:VEX_VERSION, or download from $site/docs/install/downloads"
-        }
-        $published = @($releases | Where-Object { -not $_.draft })
-        $stable = $published | Where-Object { -not $_.prerelease } | Select-Object -First 1
-        $beta = $published | Where-Object { $_.prerelease } | Select-Object -First 1
-        $pick = switch ($env:VEX_CHANNEL) {
-            'beta' { $beta }
-            'stable' { $stable }
-            default { if ($stable) { $stable } else { $beta } }
-        }
-        if (-not $pick) { throw "vex install: found no $env:VEX_CHANNEL release; see $site/docs/install/downloads" }
-        $version = $pick.tag_name.TrimStart('v')
-    }
-
-    $file = "vex-sdk-$version-windows-x64.zip"
-    $base = "https://github.com/$repo/releases/download/v$version"
     $tmp = Join-Path ([IO.Path]::GetTempPath()) ("vex-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $tmp | Out-Null
 
     try {
+        $version = "$env:VEX_VERSION".TrimStart('v')
+        if (-not $version -and $env:VEX_CHANNEL -ne 'beta') {
+            # The newest stable release, when there is one.
+            try {
+                $latest = Join-Path $tmp 'latest'
+                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/latest/download/SHA256SUMS" -OutFile $latest -Headers $agent
+                $match = Select-String -Path $latest -Pattern 'vex-sdk-(.+)-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$' | Select-Object -First 1
+                if ($match) { $version = $match.Matches[0].Groups[1].Value }
+            } catch {}
+        }
+        if (-not $version -and $env:VEX_CHANNEL -ne 'stable') {
+            # The newest release of any kind.
+            try {
+                $feed = Join-Path $tmp 'feed'
+                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases.atom" -OutFile $feed -Headers $agent
+                $match = Select-String -Path $feed -Pattern '/releases/tag/v([^"]+)"' | Select-Object -First 1
+                if ($match) { $version = $match.Matches[0].Groups[1].Value }
+            } catch {}
+        }
+        if (-not $version) {
+            throw "vex install: couldn't find the newest release; set `$env:VEX_VERSION, or download from $site/docs/install/downloads"
+        }
+
+        $file = "vex-sdk-$version-windows-x64.zip"
+        $base = "https://github.com/$repo/releases/download/v$version"
         Write-Host "Downloading Vex $version for Windows x64..."
         $zip = Join-Path $tmp $file
         try {
