@@ -55,7 +55,7 @@ export VEX_SYSROOT_LINUX_ARM64=~/sysroots/linux-arm64
 vex build --target linux-arm64 app.vx
 ```
 
-`--sysroot` wins over the variable. Without either, the build stops and says what it needs:
+`--sysroot` wins over the variable. Without either, the Linux SDKs use the sysroot they bundle for the other 64-bit Linux processor, in `toolchain/sysroots/<target>`: the x64 SDK builds `linux-arm64` programs and the arm64 SDK builds `linux-x64` programs with nothing to set up. Otherwise the build stops and says what it needs:
 
 ```text
 vex: building for linux-arm64 needs a sysroot with musl's headers and static libraries for it; name its folder with --sysroot or $VEX_SYSROOT_LINUX_ARM64 (see vex help build)

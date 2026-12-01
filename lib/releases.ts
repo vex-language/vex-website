@@ -13,6 +13,7 @@ export const platforms: Platform[] = [
   { id: 'macos-arm64', os: 'macos', arch: 'arm64', label: 'macOS', detail: 'Apple silicon' },
   { id: 'macos-x64', os: 'macos', arch: 'x64', label: 'macOS', detail: 'Intel' },
   { id: 'linux-x64', os: 'linux', arch: 'x64', label: 'Linux', detail: 'x64' },
+  { id: 'linux-arm64', os: 'linux', arch: 'arm64', label: 'Linux', detail: 'arm64' },
   { id: 'windows-x64', os: 'windows', arch: 'x64', label: 'Windows', detail: 'x64' },
 ];
 
@@ -78,6 +79,6 @@ export function detectPlatform(): string | null {
   const ua = navigator.userAgent;
   if (/Mac/i.test(ua) && !/iPhone|iPad/i.test(ua)) return 'macos-arm64';
   if (/Windows/i.test(ua)) return 'windows-x64';
-  if (/Linux/i.test(ua) && !/Android/i.test(ua) && !/aarch64|arm64/i.test(ua)) return 'linux-x64';
+  if (/Linux/i.test(ua) && !/Android/i.test(ua)) return /aarch64|arm64/i.test(ua) ? 'linux-arm64' : 'linux-x64';
   return null;
 }
