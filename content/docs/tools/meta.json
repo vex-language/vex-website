@@ -1,1 +1,1 @@
-{ "title": "Tools", "pages": ["cli", "editors", "formatting", "repl", "debugging", "cross-builds", "testing", "doc", "compile-errors", "runtime-errors", "generated-c"] }
+{ "title": "Tools", "pages": ["cli", "editors", "formatting", "repl", "debugging", "cross-builds", "microcontrollers", "testing", "doc", "compile-errors", "runtime-errors", "generated-c"] }

@@ -4,13 +4,13 @@ import type { ReactNode } from 'react';
 export interface StatusItem {
   title: string;
   detail: ReactNode;
-  status: 'Available' | 'Planned' | 'Spike';
+  status: 'Available' | 'Planned' | 'Experimental';
 }
 
 const badge = {
   Available: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
   Planned: 'bg-fd-muted text-fd-muted-foreground',
-  Spike: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
+  Experimental: 'bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
 };
 
 /// A bordered list of features, each with a status badge and optional step numbers.

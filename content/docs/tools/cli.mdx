@@ -217,8 +217,9 @@ Builds a native executable and prints its path.
 |---|---|
 | `-o out` | Where to write the program (default: its name) |
 | `--traces` | List the calls that led to a runtime error; on with `--debug` |
-| `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-arm64`, `macos-x64` or `windows-x64` (default: this one). See [Cross builds](/docs/tools/cross-builds) |
-| `--sysroot dir` | The C library of a Linux target; see [Cross builds](/docs/tools/cross-builds#linux-targets) |
+| `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-arm64`, `macos-x64` or `windows-x64`, or the experimental boards `rp2040` and `mps2-an385` (default: this one). See [Cross builds](/docs/tools/cross-builds) and [Microcontrollers](/docs/tools/microcontrollers) |
+| `--sysroot dir` | The C library of a Linux target, or the builtins of a microcontroller target; see [Cross builds](/docs/tools/cross-builds#linux-targets) |
+| `--heap size` | The heap of a microcontroller build, such as `32k` (default `64k`); see [Microcontrollers](/docs/tools/microcontrollers#the-heap) |
 | `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3`, so a debugger shows the `.vx` source, and keep the generated C next to the program as `<out>.c` |
 | `--sanitize=list` | Build in sanitizers that stop the program at memory and other errors: `address`, `undefined` and `thread`, comma-separated |
 
@@ -682,9 +683,10 @@ Flags:
   -o out            where to write the program (default: its name)
   --traces          list the calls that led to a runtime error; on with --debug
   --target os-arch  the system to build for: linux-x64, linux-arm64,
-                    linux-armv7, macos-arm64, macos-x64 or windows-x64
-                    (default: this one)
+                    linux-armv7, macos-arm64, macos-x64, windows-x64, or
+                    the boards rp2040 and mps2-an385 (default: this one)
   --sysroot dir     the C library of a Linux target (see below)
+  --heap size       the heap of a board, such as 128k (default 64k)
   --debug           compile without optimizations and with debug information
                     (-O0 -g) instead of -O3
   --sanitize=list   build in sanitizers that stop the program at memory and
@@ -698,6 +700,7 @@ Environment:
                     can override them, e.g. VEX_CFLAGS="-march=native"
   VEX_SYSROOT_LINUX_ARM64, VEX_SYSROOT_LINUX_ARMV7, VEX_SYSROOT_LINUX_X64
                     the sysroot of a Linux target when --sysroot isn't given
+                    (default: the SDK's, in toolchain/sysroots)
 
 With --debug, a debugger such as lldb or gdb shows the Vex source: set
 breakpoints by .vx line (breakpoint set --file app.vx --line 12) and step from
@@ -916,6 +919,7 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 | `VEX_NOSUMCHECK` | Patterns of repositories that skip the checksum log. |
 | `VEX_CFLAGS` | Extra flags for the C compiler, split at spaces and added after the default and build-mode flags, so they can override them, for example `VEX_CFLAGS="-march=native"`. |
 | `VEX_SYSROOT_LINUX_ARM64`, `VEX_SYSROOT_LINUX_ARMV7`, `VEX_SYSROOT_LINUX_X64` | The sysroot for a [cross build](/docs/tools/cross-builds#linux-targets) to that Linux target when `--sysroot` isn't given. |
+| `VEX_SYSROOT_ARMV6M` | The folder with compiler-rt's builtins for ARMv6-M, for a [microcontroller build](/docs/tools/microcontrollers#the-toolchain) when `--sysroot` isn't given. |
 | `NO_COLOR` | When set to any non-empty value, diagnostics are printed without color. Color is also off when standard error isn't a terminal. |
 
 If no C compiler is found, every build fails with:

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { Code } from './code';
 import { Reveal } from './reveal';
 import { Section } from './section';
@@ -15,7 +16,19 @@ const steps: StatusItem[] = [
   { title: 'Pins, buses and serial', detail: 'GPIO with edge events as streams, PWM, I²C, SPI and serial ports', status: 'Available' },
   { title: 'Talk to the network', detail: 'TCP, UDP and TLS sockets, and an MQTT client with reconnects', status: 'Available' },
   { title: 'Deploy to the board', detail: 'vex deploy copies a build over SSH, runs it and streams its output', status: 'Available' },
-  { title: 'Microcontrollers', detail: 'A freestanding runtime on RP2040 or ESP32-C3, starting with a spike', status: 'Spike' },
+  {
+    title: 'Microcontrollers',
+    detail: (
+      <>
+        The whole runtime on a Raspberry Pi Pico&apos;s RP2040 with no operating system, in about 30 KB of flash.{' '}
+        <Link href="/docs/tools/microcontrollers" className="text-ocean underline-offset-4 hover:underline dark:text-blue-400">
+          Try it
+        </Link>
+      </>
+    ),
+    status: 'Experimental',
+  },
+  { title: 'Flash and drive the chip', detail: 'Copy a program to the board from vex, a serial monitor, and registers and interrupts from Vex', status: 'Planned' },
 ];
 
 const sample = `import "vex:gpio"
@@ -39,7 +52,7 @@ export function Devices() {
     <Section
       eyebrow="Devices and IoT"
       title="From the phone to the sensor"
-      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks; microcontrollers come next."
+      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks, and an experimental build runs it on the Pico's microcontroller."
       action={{ label: 'See Phase 9 on the roadmap', href: '/roadmap#phase-9' }}
     >
       <Reveal className="mb-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -340,7 +340,7 @@ pub const target: Target
 
 The operating system the program is built for.
 
-- **Value:** `.macos`, `.linux` or `.windows`.
+- **Value:** `.macos`, `.linux` or `.windows`, or `.none` in a [microcontroller build](/docs/tools/microcontrollers). The `none` case exists only in those builds, so a `match` in other programs needs no case for it.
 - **Errors:** None. Assigning to it is a compile error: `can't change constant 'target'`.
 
 ### arch
@@ -355,7 +355,7 @@ pub const arch: Arch
 
 The processor architecture the program is built for.
 
-- **Value:** `.arm64`, `.x64`, or `.armv7` for 32-bit ARM, which only a [cross build](/docs/tools/cross-builds#32-bit-arm) produces.
+- **Value:** `.arm64`, `.x64`, or `.armv7` for 32-bit ARM, which only a [cross build](/docs/tools/cross-builds#32-bit-arm) produces. A [microcontroller build](/docs/tools/microcontrollers) adds `.armv6m`, which exists only there.
 - **Errors:** None.
 
 The program is built for the system the compiler runs on, so these name the machine that ran `vex run` or `vex build`, unless `vex build --target` names another system: then they name the target, so `vex build --target linux-arm64` on a Mac gives `.linux` and `.arm64`. See [Cross builds](/docs/tools/cross-builds).
