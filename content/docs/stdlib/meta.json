@@ -1,1 +1,1 @@
-{ "title": "Standard library", "pages": ["index", "built-ins", "math", "strings", "time", "datetime", "random", "regex", "os", "fs", "json", "crypto", "isolate", "net", "gpio", "i2c", "spi", "serial", "mqtt"] }
+{ "title": "Standard library", "pages": ["index", "built-ins", "math", "strings", "time", "datetime", "random", "regex", "os", "fs", "json", "crypto", "isolate", "net", "http", "sqlite", "storage", "gpio", "i2c", "spi", "serial", "mqtt"] }
