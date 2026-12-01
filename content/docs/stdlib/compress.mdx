@@ -1,0 +1,203 @@
+---
+title: vex:compress
+description: API reference for vex:compress, which compresses and decompresses gzip, zlib and raw deflate data, whole or in pieces, with zlib built into every program, and the CompressError enum.
+---
+
+`vex:compress` compresses and decompresses DEFLATE data in its three containers: gzip, as `.gz` files and HTTP bodies hold it; zlib, as PNG images hold it; and raw deflate, as zip files hold it. [`encode`](#encode-and-decode) and [`decode`](#encode-and-decode) work on whole [`Bytes`](/docs/stdlib/built-ins#bytes); an [`Encoder`](#encoder) or [`Decoder`](#decoder) takes the data in pieces, as it comes from a file or a socket.
+
+```vex title="pack.vx"
+import "vex:compress"
+
+fn main() throws {
+    let text = "hello hello hello hello".toBytes()
+    let packed = compress.encode(text)                          // gzip, level 6
+    println(text.len, packed.len, try compress.decode(packed) == text)
+
+    let z = compress.encode(text, format: .zlib, level: 9)
+    println(z.len, z.toHex())
+    let raw = compress.encode(text, format: .deflate)
+    println(raw.len, try compress.decode(raw, format: .deflate).decodeUtf8() ?? "")
+}
+```
+
+```text title="Output"
+23 28 true
+16 78dacb48cdc9c957c8402701680308b1
+10 hello hello hello hello
+```
+
+The codec is [zlib](https://zlib.net) 1.3.2, built into the program, so it works the same on every system with nothing to install, and its license asks nothing of the programs that contain it. It is also what [`vex:http`](/docs/stdlib/http#compression) decodes gzip responses with.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| [`compress.encode(data, format: .gzip, level: 6)`](#encode-and-decode) | `data` compressed, at a level from 0 (stored) to 9 (smallest) |
+| [`compress.decode(data, format: .gzip)`](#encode-and-decode) | The data that `data` holds, throwing a `CompressError` |
+| [`compress.Format`](#formats) | `.gzip`, `.zlib` or `.deflate` |
+| [`compress.Encoder(format: .gzip, level: 6)`](#encoder) | `e.add(data)` gives the compressed bytes ready so far, often none; `e.finish()` gives the rest |
+| [`compress.Decoder(format: .gzip)`](#decoder) | `d.add(data)` gives the data decoded so far; `d.finish()` throws `truncated` unless the stream ended; `d.isDone` |
+| [`compress.CompressError`](#errors) | `corrupt(reason:)` or `truncated` |
+
+## Formats
+
+```vex
+pub enum Format {
+    gzip
+    zlib
+    deflate
+}
+```
+
+| Format | Standard | Around the data | Used by |
+|---|---|---|---|
+| `.gzip` | RFC 1952 | A header, then a CRC-32 and the size | `.gz` files, `gzip` and `gunzip`, HTTP's `Content-Encoding: gzip` |
+| `.zlib` | RFC 1950 | A two-byte header, then an Adler-32 | PNG images, HTTP's `deflate`, many file formats |
+| `.deflate` | RFC 1951 | Nothing | zip files, and formats that add their own framing |
+
+- Gzip output has no file name or time and marks its system as unknown, so the same input gives the same bytes everywhere. `gunzip` reads it.
+- Gzip members joined one after another decode as one stream, as `gunzip` reads them, so `cat a.gz b.gz` decodes to both files.
+- When reading, the CRC-32 and size of gzip, the Adler-32 of zlib and the header checksum of a gzip member that has one are all checked. Raw deflate has no checksum, so damage to it is found only when it breaks the code.
+
+## encode and decode
+
+```vex
+pub fn encode(data: Bytes, format: Format = .gzip, level: int = 6) -> Bytes
+pub fn decode(data: Bytes, format: Format = .gzip) throws(CompressError) -> Bytes
+```
+
+`encode` returns `data` compressed in `format`. `level` runs from 0, which stores the data without compressing it, through 1, the fastest, to 9, the smallest; 6 is zlib's balance of the two. A level outside 0 to 9 stops the program.
+
+`decode` returns the data that `data`, compressed in `format`, holds, and throws a [`CompressError`](#errors) when it is damaged or cut short. Anything after the end of the stream, other than further gzip members, is `corrupt`.
+
+Files are `Bytes` from [`vex:fs`](/docs/stdlib/fs):
+
+```vex title="gzip.vx"
+import "vex:compress"
+import "vex:fs"
+
+fn main() throws {
+    let log = try fs.readBytes("log.txt")
+    try fs.writeBytes("log.txt.gz", compress.encode(log, level: 9))   // gunzip reads it
+    let back = try compress.decode(try fs.readBytes("log.txt.gz"))
+    println(back == log)
+}
+```
+
+## Encoder
+
+```vex
+pub struct Encoder {
+    pub let format: Format = .gzip
+    pub let level: int = 6
+
+    pub fn add(data: Bytes) -> Bytes
+    pub fn finish() -> Bytes
+}
+```
+
+An `Encoder` compresses data given in pieces, so a large file or a stream of records never has to be held whole. Each `add` returns the compressed bytes that are ready, which is often none, since the codec gathers input before it writes; `finish` ends the stream and returns the rest. The output of every call, joined in order, is the whole stream.
+
+## Decoder
+
+```vex
+pub struct Decoder {
+    pub let format: Format = .gzip
+    pub get isDone -> bool
+
+    pub fn add(data: Bytes) throws(CompressError) -> Bytes
+    pub fn finish() throws(CompressError)
+}
+```
+
+A `Decoder` decodes data given in pieces of any size, down to single bytes. Each `add` returns what the data so far holds, and `finish` throws `truncated` when the stream hasn't ended. `isDone` tells whether the input so far holds a whole stream: for gzip, at least one whole member.
+
+```vex title="pieces.vx"
+import "vex:compress"
+import "vex:math"
+
+fn main() throws {
+    // Compress 1000 lines as they are made.
+    let e = compress.Encoder(format: .gzip, level: 9)
+    let packed = Bytes()
+    for i in 0..1000 {
+        packed.append(e.add("line {i}\n".toBytes()))
+    }
+    packed.append(e.finish())
+    println("{packed.len} bytes")
+
+    // Decode them 100 bytes at a time, as they might come from a socket.
+    let d = compress.Decoder(format: .gzip)
+    let text = Bytes()
+    var at = 0
+    while at < packed.len {
+        let end = math.min(at + 100, packed.len)
+        text.append(try d.add(packed[at..end]))
+        at = end
+    }
+    println(d.isDone)
+    try d.finish()
+    let lines = (text.decodeUtf8() ?? "").lines()
+    println(lines.len, lines[999])
+}
+```
+
+```text title="Output"
+1999 bytes
+true
+1000 line 999
+```
+
+- A `Decoder` that threw throws the same error again for every later call.
+- Using an `Encoder` or `Decoder` after `finish()`, `isDone` included, stops the program.
+- Decoding has no size limit: something small that expands hugely takes the memory it expands to. Read untrusted data with a `Decoder`, and stop when it has given as much as you will accept.
+
+## Errors
+
+```vex
+pub enum CompressError {
+    corrupt(reason: string)
+    truncated
+}
+```
+
+| Case | When |
+|---|---|
+| `corrupt(reason:)` | The data isn't in the format, or is damaged: a checksum or size that doesn't match, an invalid code, or bytes after the end |
+| `truncated` | The data stops before the end of the stream |
+
+```vex title="damaged.vx"
+import "vex:compress"
+
+fn main() {
+    let packed = compress.encode("some text to pack".toBytes())
+    for data in [packed[0..packed.len - 4], "plain text".toBytes()] {
+        let out = try compress.decode(data) catch e {
+            match e {
+                truncated => println("cut short: {e}")
+                corrupt(reason) => println("damaged: {reason}")
+            }
+            continue
+        }
+        println(out.len)
+    }
+}
+```
+
+```text title="Output"
+cut short: the compressed data ends early
+damaged: not gzip data
+```
+
+## Platforms and limits
+
+- zlib is compiled the first time a program that imports `vex:compress` is built, for each compiler and target, which takes a moment, and is kept in the [build cache](/docs/tools/cli#vex-clean); later builds link it at once. Its functions stay private to the program, so a project may link another zlib of its own.
+- It works on macOS, Linux, Windows and in cross builds, but not on [microcontrollers](/docs/tools/microcontrollers): building for `rp2040` stops with `rp2040 has no operating system, so vex:compress can't be used there`.
+- Only DEFLATE is offered. Brotli, Zstandard, bzip2 and the zip archive format, with its directory of files, aren't.
+- CI tests round trips in every format and level, data in pieces down to single bytes, streams written by Python's `gzip` and `zlib` with every optional header field, and damaged and cut-off data.
+
+## See also
+
+- [vex:http](/docs/stdlib/http#compression), which decodes gzip responses
+- [vex:fs](/docs/stdlib/fs)
+- [Bytes](/docs/stdlib/built-ins#bytes)

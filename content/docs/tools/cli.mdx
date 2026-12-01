@@ -24,7 +24,7 @@ vex <command> [arguments]
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
 | [`vex bind c <header> [flags]`](#vex-bind-c) | Write Vex declarations for a C header |
 | [`vex get [flags] [repo[@version]]...`](#vex-get) | Add dependencies and lock their versions |
-| [`vex clean --cache`](#vex-clean) | Remove downloaded packages |
+| [`vex clean [--build] [--packages]`](#vex-clean) | Remove the build cache and downloaded packages |
 | [`vex repl`](#vex-repl) | Type lines of Vex and see their results |
 | [`vex fmt [--check] [paths \| -]`](#vex-fmt) | Format source files |
 | [`vex doc [path] [name]`](#vex-doc) | Show or write the API documentation |
@@ -349,7 +349,7 @@ Connected to /dev/cu.usbserial-0001 at 115200 baud; Ctrl-C or Ctrl-] quits
 | `--port path` | The serial port, such as `/dev/cu.usbserial-0001`, `/dev/ttyUSB0` or `COM3` (default: the only USB serial port plugged in); it can also be the only argument |
 | `--baud n` | The speed (default `115200`) |
 
-With no USB serial port, or several, it says so and exits with status 1. It has been tested on pseudo-terminals on macOS and Linux, not yet with a real adapter or on Windows. See [The serial console](/docs/tools/microcontrollers#the-serial-console).
+Keys go out as they are typed. A program on a Pico reads them with [`rp2040.Uart(number: 0)`](/docs/stdlib/rp2040#console-input), whose `readLine` writes back what is typed, since the monitor doesn't show it. With no USB serial port, or several, it says so and exits with status 1. It has been tested on pseudo-terminals on macOS and Linux, not yet with a real adapter or on Windows. See [The serial console](/docs/tools/microcontrollers#the-serial-console).
 
 ## vex check
 
@@ -487,16 +487,24 @@ Each version new to `package.lock` can be checked against a checksum log named b
 ## vex clean
 
 ```text
-vex clean --cache
+vex clean [--build] [--packages]
 ```
 
-Removes every package that `vex get` and builds downloaded into the [package cache](/docs/projects/packages#the-download-cache), which is shared by every project:
+Empties the two caches that builds share across projects: the build cache, which keeps the C libraries of the standard library compiled for each compiler and target, and the [package cache](/docs/projects/packages#the-download-cache), which keeps what `vex get` and builds downloaded. Without flags it empties both:
 
 ```text title="Output"
+Removed the build cache in /Users/ann/Library/Caches/vex/build
 Removed the packages in /Users/ann/Library/Caches/vex/pkg
 ```
 
-Cached packages are read-only, so remove them with this command rather than by hand. Projects download what they need again on their next build. The checksum log's verified tree heads are kept. `vex clean` without `--cache` prints its usage and exits with status 2.
+| Flag | Effect |
+|---|---|
+| `--build` | Remove only the build cache |
+| `--packages` | Remove only the downloaded packages; `--cache` is the same |
+
+- The build cache holds objects such as [SQLite](/docs/stdlib/sqlite) and the zlib of [`vex:compress`](/docs/stdlib/compress), compiled once for each compiler and target. Builds compile what they need again, and remove objects no build has used for five days on their own, such as those of an older compiler, so it rarely needs clearing. `VEX_BUILD_CACHE` moves it.
+- Cached packages are read-only, so remove them with this command rather than by hand. Projects download what they need again on their next build. The checksum log's verified tree heads are kept.
+- Any other argument prints the usage and exits with status 2.
 
 ## vex repl
 
@@ -717,7 +725,7 @@ Commands:
   test [file or folder] [flags] Run the program's tests
   bind c <header> [flags] Write Vex declarations for a C header
   get [flags] [repo[@version]]... Add dependencies and lock their versions
-  clean --cache          Remove downloaded packages
+  clean [--build] [--packages] Remove the build cache and downloaded packages
   repl                   Type lines of Vex and see their results
   fmt [--check] [paths | -] Format source files
   doc [path] [name]      Show or write the API documentation
@@ -973,7 +981,8 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 |---|---|
 | `CC` | The C compiler to use, which may be a full path with spaces or include arguments, such as `CC="clang -v"`. When unset, `vex` uses the clang of the [Vex SDK](/docs/install), in `toolchain/bin` next to the folder of the real `vex` binary, then the first of `clang`, `cc` and `gcc` found on the `PATH`. `vex doctor -v` shows which one was chosen. |
 | `VEX_LLDB` | The lldb that `vex dap` runs (default: `lldb` on the `PATH`). It needs Python support. |
-| `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `vex/pkg` in the system's cache folder, such as `~/Library/Caches/vex/pkg`). `vex clean --cache` empties it. |
+| `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `vex/pkg` in the system's cache folder, such as `~/Library/Caches/vex/pkg`). `vex clean --packages` empties it. |
+| `VEX_BUILD_CACHE` | Where builds keep the C libraries of the standard library they compiled, such as SQLite and zlib (default: `vex/build` in the system's cache folder, such as `~/Library/Caches/vex/build`). `vex clean --build` empties it. |
 | `VEX_SUMDB` | The checksum log `vex get` checks new versions against: its verifier key, then optionally a space and its URL. `off` turns the check off. There is no default yet. |
 | `VEX_PRIVATE` | Comma-separated patterns of private repositories, such as `github.com/acme` or `*.corp.example`, never sent to the checksum log. |
 | `VEX_NOSUMCHECK` | Patterns of repositories that skip the checksum log. |

@@ -1,13 +1,13 @@
 ---
 title: vex:rp2040
-description: API reference for vex:rp2040, the pins, awaited edge interrupts with debouncing, timer alarms in microseconds and atomic register aliases of the RP2040 in a Raspberry Pi Pico, in experimental microcontroller builds.
+description: API reference for vex:rp2040, the pins, awaited edge interrupts with debouncing, timer alarms in microseconds, ADC inputs, temperature sensor and sample streams, PWM outputs, console input from UART0 and atomic register aliases of the RP2040 in a Raspberry Pi Pico, in experimental microcontroller builds.
 ---
 
 <Callout type="warn" title="Experimental">
 `vex:rp2040` builds only with `vex build --target rp2040`, which is an [experiment](/docs/tools/microcontrollers). It has run in Renode's RP2040 models, not yet on a real Pico.
 </Callout>
 
-`vex:rp2040` drives the RP2040, the chip of the Raspberry Pi Pico: its pins, the edges of input pins, its timer alarms and its atomic register aliases. Waiting for a pin's edge or an alarm is an async call: the interrupt records it and wakes the event loop, and the waiting task carries on, while the core sleeps if nothing else runs. The module is written in Vex on [`vex:mmio`](/docs/stdlib/mmio).
+`vex:rp2040` drives the RP2040, the chip of the Raspberry Pi Pico: its pins, the edges of input pins, its timer alarms, its ADC and temperature sensor, PWM, input typed into its console, and its atomic register aliases. Waiting for a pin's edge, an alarm, ADC samples or a line of input is an async call: the interrupt records it and wakes the event loop, and the waiting task carries on, while the core sleeps if nothing else runs. The module is written in Vex on [`vex:mmio`](/docs/stdlib/mmio).
 
 ```vex title="button.vx"
 import "vex:rp2040"
@@ -35,8 +35,16 @@ Copy it to a Pico with [`vex flash button.vx --monitor`](/docs/tools/microcontro
 | `pin.edges(.both, debounceMs: 0)` | A `Stream<Edge>` of them |
 | `rp2040.Alarm(number:)`, `await alarm.sleep(micros:)` | Timer alarms 1 to 3, which wake a task after a number of microseconds |
 | `rp2040.micros()` | The microseconds since the chip started |
+| `rp2040.analogPin(n)`, `rp2040.AnalogPin(channel:)` | The ADC input of pin `n`, 26 to 29 (channels 0 to 3); channel 4 is the temperature sensor |
+| `adc.read()`, `adc.voltage()` | One conversion, 0 to 4095 for 0 to 3.3 V, taking 2 µs; the same in volts |
+| `adc.samples(perSecond:)` | A `Stream<int>` of conversions at 733 to 500,000 a second |
+| `rp2040.temperature()` | The chip's temperature in degrees Celsius |
+| `rp2040.pwmPin(n, frequency: 1000.0, duty: 0.0)` | Pin `n` driven by its PWM slice, started at once |
+| `pwm.setFrequency(hz)`, `pwm.setDuty(fraction)` | About 7.5 Hz to 62.5 MHz, shared by both pins of a slice; the part of each cycle the pin is high, 0.0 to 1.0 |
+| `rp2040.Uart(number: 0)` | UART0, the console that `println` writes to and `vex monitor` shows |
+| `await uart.readByte()`, `read(max:)`, `readLine(echo:)`, `uart.lines(echo:)` | Input typed into the console: a byte, the bytes that came, a line, or a `Stream<string>` of lines |
 | `reg.atomicSetBits(mask)`, `atomicClearBits(mask)`, `atomicToggleBits(mask)` | One store to a register's set, clear or xor alias |
-| `rp2040.pinInterrupt` | 13, the interrupt of the pins, IO_IRQ_BANK0 |
+| `rp2040.pinInterrupt`, `uartInterrupt`, `adcInterrupt` | 13, 20 and 22: IO_IRQ_BANK0, UART0_IRQ and ADC_IRQ_FIFO |
 
 ## Pins
 
@@ -120,6 +128,175 @@ async fn main() {
 }
 ```
 
+## Analog inputs
+
+```vex
+pub extension type AnalogPin(channel: int) {
+    pub fn read() -> int
+    pub fn voltage() -> float
+    pub async fn samples(perSecond: int) -> Stream<int>
+}
+
+pub fn analogPin(number: int) -> AnalogPin
+pub fn temperature() -> float
+```
+
+`rp2040.analogPin(26)` makes pins 26 to 29 inputs of the chip's 12-bit ADC, as channels 0 to 3, turning off their digital input and pulls. `read()` converts the input once and gives 0 for 0 V up to 4095 for 3.3 V, and `voltage()` gives the same in volts, with the 3.3 V supply as the reference. A conversion takes 2 µs, so neither waits, as the Pico SDK's `adc_read` doesn't.
+
+`rp2040.temperature()` reads the sensor inside the chip, on channel 4, in degrees Celsius: 0.706 V at 27 °C, falling 1.721 mV a degree, as the datasheet gives it. `AnalogPin(channel: 4)` reads its raw value.
+
+```vex
+import "vex:rp2040"
+import "vex:time"
+
+async fn main() {
+    let knob = rp2040.analogPin(26)                        // a potentiometer between 3.3 V and ground
+    for _ in 0..10 {
+        println("GP26 at {knob.voltage():.2} V, raw {knob.read()}, chip at {rp2040.temperature():.1} C")
+        await time.sleep(500)
+    }
+}
+```
+
+`samples(perSecond:)` gives a [stream](/docs/concurrency/async#streams) of conversions at a steady rate, paced by the ADC's own clock, for audio or a fast sensor. The ADC's FIFO interrupt wakes the task as each one arrives, so other tasks run in between:
+
+```vex
+import "vex:rp2040"
+
+async fn main() {
+    let mic = rp2040.analogPin(27)
+    var sum = 0
+    var n = 0
+    for await s in mic.samples(perSecond: 8000) {
+        sum += s
+        n += 1
+        if n == 8000 {
+            break                                          // a second of samples
+        }
+    }
+    println("average {sum / n}")
+}
+```
+
+- The rate runs from 733 to 500,000 a second; another stops the program with `the ADC samples 733 to 500000 times a second, not 100; read() it after time.sleep for slower rates`.
+- The FIFO holds 4 samples, so a reader that falls further behind loses some.
+- There is one ADC, so `read()` on any input stops a stream. A stream left with `break` keeps converting until the next `read()` stops it.
+- A pin outside 26 to 29 stops the program with `the RP2040's analog inputs are pins 26 to 29, not 25`.
+
+## PWM
+
+```vex
+pub extension type PwmPin(number: int) {
+    pub fn slice() -> int
+    pub fn channel() -> int
+    pub fn frequency() -> float
+    pub fn setFrequency(hz: float)
+    pub fn duty() -> float
+    pub fn setDuty(fraction: float)
+    pub fn isEnabled() -> bool
+    pub fn enable()
+    pub fn disable()
+}
+
+pub fn pwmPin(number: int, frequency: float = 1000.0, duty: float = 0.0) -> PwmPin
+```
+
+`rp2040.pwmPin(25, frequency: 1000.0)` hands a pin to one of the chip's eight PWM slices and starts it: a square wave that dims an LED, sets a motor's speed or drives a servo. `setDuty(fraction)` sets the part of each cycle the pin is high, from 0.0, always low, to 1.0, always high:
+
+```vex title="fade.vx"
+import "vex:rp2040"
+import "vex:time"
+
+async fn main() {
+    let led = rp2040.pwmPin(25, frequency: 1000.0)
+    let knob = rp2040.analogPin(26)
+    for round in 1..=3 {
+        for step in 0..=100 {
+            // The eye sees brightness roughly as the square of the duty.
+            let level = float(if step <= 50 { step } else { 100 - step }) / 50.0
+            led.setDuty(level * level)
+            await time.sleep(10)
+        }
+        println("fade {round}: {rp2040.temperature():.1} C, GP26 at {knob.voltage():.2} V")
+    }
+}
+```
+
+This is `examples/mcu/fade.vx` in the [vex-lang repository](https://github.com/vex-language/vex-lang).
+
+- Pins 2n and 2n + 1 share slice n % 8 as its channels A and B: `slice()` and `channel()` (0 for A, 1 for B) say which. GP24 and GP25 are both slice 4, and GP16 is slice 0, channel A.
+- The two pins of a slice share its frequency, so setting it on one changes the other, keeping both duties. Each has its own duty.
+- The frequency runs from about 7.5 Hz to 62.5 MHz. The slice counts up to the largest wrap that fits, so duties have up to 65,535 steps at low frequencies and fewer at high ones: at 5 MHz there are 25.
+- `disable()` stops the slice, and so both of its pins, leaving them at their level; `enable()` starts it again.
+- A frequency outside the range, or a duty outside 0.0 to 1.0, stops the program with a message that names it.
+
+## Console input
+
+```vex
+pub extension type Uart(number: int) {
+    pub async fn readByte() -> int
+    pub async fn read(max: int = 256) -> Bytes
+    pub async fn readLine(echo: bool = true) -> string
+    pub async fn lines(echo: bool = true) -> Stream<string>
+}
+```
+
+`rp2040.Uart(number: 0)` is the console: UART0 on GP0 and GP1 at 115200 baud, which `println` writes to and [`vex monitor`](/docs/tools/microcontrollers#the-serial-console) shows. Reading it waits for what is typed there while other tasks run, so the LED below keeps blinking while the program waits for a command:
+
+```vex title="console.vx"
+import "vex:random"
+import "vex:rp2040"
+import "vex:time"
+
+async fn main() {
+    let led = rp2040.outputPin(25)
+    var blinking = true
+    heartbeat(led, fn() => blinking)
+    let console = rp2040.Uart(number: 0)
+    println("commands: on, off, temp, roll")
+    print("> ")
+    for await line in console.lines() {
+        match line.trim() {
+            "on" => {
+                blinking = false
+                led.write(true)
+            }
+            "off" => {
+                blinking = false
+                led.write(false)
+            }
+            "temp" => println("{rp2040.temperature():.1} C")
+            "roll" => println("{random.nextInt(1..=6)}")
+            "" => {}
+            _ => println("unknown command {line}")
+        }
+        print("> ")
+    }
+}
+
+/// Toggles [led] twice a second while [on] says so.
+async fn heartbeat(led: rp2040.Pin, on: fn() -> bool) {
+    while true {
+        await time.sleep(500)
+        if on() {
+            led.toggle()
+        }
+    }
+}
+```
+
+This is `examples/mcu/console.vx` in the repository; run it with `vex flash console.vx --monitor`.
+
+- `readByte()` gives the next byte. `read(max:)` gives the bytes that have arrived, at least one and at most `max`.
+- `readLine()` gives the next line without its `\n`, `\r` or `\r\n`, and `lines()` a stream of them. Bytes that aren't UTF-8 make an empty line.
+- `vex monitor` sends keys as they are typed without showing them, so `readLine` writes each byte back and handles backspace. `echo: false` reads quietly, as for a machine at the other end.
+- The UART's interrupt keeps up to 256 received bytes until a task reads them, so input that comes while no task reads isn't lost.
+- `input()` doesn't build for the RP2040, since it would block every task; its build error points to `readLine`. Only UART0 can be read so far: another number stops the program with `only UART0, the console, can be read on the RP2040, not UART1`.
+
+## Random numbers
+
+[`vex:random`](/docs/stdlib/random) works on the RP2040 as elsewhere. With no operating system to seed it, the board reads the chip's ring oscillator, which runs apart from the crystal that drives the system clock, mixed with the timer, so each start gives other values. Like everywhere else, it isn't for keys or secrets.
+
 ## Atomic register aliases
 
 ```vex
@@ -154,8 +331,6 @@ vex: vex:rp2040 and vex:mmio can only be used on a microcontroller, with no oper
 ```
 
 and building it for the QEMU board, which has `vex:mmio` but not the RP2040's registers, stops with `vex: vex:rp2040 drives the RP2040's own registers, so it can't be used on the MPS2 AN385 under QEMU`.
-
-The chip's ADC, PWM and UART input aren't in the module yet. Until they are, the board's C functions reach the temperature sensor; see [Board functions](/docs/tools/microcontrollers#board-functions).
 
 ## See also
 

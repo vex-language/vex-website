@@ -1042,6 +1042,18 @@
             "text": "Accessibility checks",
             "status": "todo",
             "size": "L"
+          },
+          {
+            "id": "V-609",
+            "text": "`vex:compress`: gzip, zlib and raw deflate, whole and in pieces; `vex:http` asks for gzip and decodes it, whole and streamed, as Go and Dart do, with an opt-out",
+            "status": "done",
+            "size": "M"
+          },
+          {
+            "id": "V-610",
+            "text": "`vex clean` empties the build cache of compiled C libraries too, with `--build` and `--packages` to choose, and the build cache trims objects no build has used for days",
+            "status": "done",
+            "size": "S"
           }
         ]
       }
@@ -1118,6 +1130,12 @@
           {
             "id": "V-812",
             "text": "`vex flash` and a serial monitor for supported boards",
+            "status": "done",
+            "size": "M"
+          },
+          {
+            "id": "V-814",
+            "text": "The RP2040's ADC (with the temperature sensor and sample streams), PWM, UART console input and a ring-oscillator seed for `vex:random`, in `vex:rp2040`",
             "status": "done",
             "size": "M"
           }

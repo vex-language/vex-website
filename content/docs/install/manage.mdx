@@ -59,11 +59,12 @@ The install command reads a few environment variables:
 
 ## Uninstall
 
-Vex keeps nothing outside its own folder except its cache, `vex` in the system's cache folder (`~/Library/Caches/vex` on macOS, `~/.cache/vex` on Linux, `%LocalAppData%\vex` on Windows). It holds the packages `vex get` downloads and the compiled SQLite that [`vex:sqlite`](/docs/stdlib/sqlite) links. Programs you built with `vex build` don't depend on it.
+Vex keeps nothing outside its own folder except its cache, `vex` in the system's cache folder (`~/Library/Caches/vex` on macOS, `~/.cache/vex` on Linux, `%LocalAppData%\vex` on Windows). It holds the packages `vex get` downloads and the C libraries of the standard library compiled for your programs, such as the SQLite that [`vex:sqlite`](/docs/stdlib/sqlite) links. Programs you built with `vex build` don't depend on it.
 
-1. Delete the `vex-sdk` folder (`~/sdk/vex-sdk` with the install command), or your `vex-lang` clone. With a package manager, run `brew uninstall vex` or `winget uninstall VexLanguage.Vex` instead, and skip step 3.
-2. Delete the `vex` cache folder above, and `~/.vex` if an older version made it. The downloaded packages in it are read-only, so on macOS and Linux use `rm -rf`.
-3. Remove the folder from your `PATH`: the `export PATH=...` line under `# Vex` in `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, or the entry in your user `Path` on Windows.
+1. Run `vex clean` to empty the build cache and remove the downloaded packages, which are read-only.
+2. Delete the `vex-sdk` folder (`~/sdk/vex-sdk` with the install command), or your `vex-lang` clone. With a package manager, run `brew uninstall vex` or `winget uninstall VexLanguage.Vex` instead, and skip step 4.
+3. Delete the `vex` cache folder above, and `~/.vex` if an older version made it.
+4. Remove the folder from your `PATH`: the `export PATH=...` line under `# Vex` in `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, or the entry in your user `Path` on Windows.
 
 ## See also
 
