@@ -847,7 +847,7 @@
           {
             "id": "V-190",
             "text": "Releasing C resources: an `extern type` can name its release function, so the collector frees unreachable handles, alongside explicit `close()` with `defer`",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
@@ -865,7 +865,7 @@
           {
             "id": "V-193",
             "text": "Callbacks, next steps: struct, `Bytes` and pointer parameters, and callbacks that C calls from its own threads, queued onto the isolate that owns them",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
@@ -877,7 +877,7 @@
           {
             "id": "V-195",
             "text": "C interop guide with worked SQLite and libcurl wrappers, built and run in CI",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           }
         ]
