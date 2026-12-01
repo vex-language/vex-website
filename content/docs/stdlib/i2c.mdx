@@ -1,0 +1,111 @@
+---
+title: vex:i2c
+description: API reference for vex:i2c, which talks to sensors, displays and other chips on an I²C bus of a Linux board such as the Raspberry Pi, with plain transfers, register reads and writes over SMBus, and bus scans.
+---
+
+`vex:i2c` talks to sensors, displays and other chips on an I²C bus of a Linux board, such as the Raspberry Pi. A bus is a device file such as `/dev/i2c-1`, and a device is one address on it. It needs no library, and no root once the user is in the `i2c` group.
+
+```vex title="sensor.vx"
+import "vex:i2c"
+
+fn main() throws {
+    let bus = try i2c.Bus.open(1)                        // /dev/i2c-1, the one on a Pi's header
+    defer { bus.close() }
+    println(try bus.scan())                              // the addresses that answer
+
+    let sensor = try bus.device(0x76)
+    let id = try sensor.readRegister(0xd0)               // a BME280 answers 0x60
+    let raw = try sensor.writeRead(Bytes([0xf7]), 6)     // register, repeated start, 6 bytes
+    println("chip {id}, {raw.toHex()}")
+}
+```
+
+Build it for the board with `vex build --target linux-arm64`, or build, copy and run it in one step with [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board). On a Raspberry Pi, turn the bus on with `raspi-config` first.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `i2c.Bus.open(number: 1)`, `i2c.Bus.openPath(path)` | Opens `/dev/i2c-N` or another bus |
+| `bus.scan()` | The addresses where a device answers, as `i2cdetect` shows them |
+| `bus.device(address)` | The chip at a 7-bit address, 0x03 to 0x77 |
+| `device.write(data)`, `device.read(count)`, `device.writeRead(data, count)` | Plain I²C transfers |
+| `device.readRegister(r)`, `device.writeRegister(r, value)` | A byte at a register, over SMBus |
+| `device.readRegister16(r)`, `device.writeRegister16(r, value)` | A 16-bit word at a register, low byte first |
+| `device.readRegisters(r, count)`, `device.writeRegisters(r, data)` | Up to 32 bytes from the registers starting at `r` |
+| `bus.close()` | Gives the bus back |
+
+## Buses
+
+```vex
+pub struct Bus {
+    pub let path: string
+
+    pub static fn open(number: int = 1) throws -> Bus
+    pub static fn openPath(path: string) throws -> Bus
+    pub fn device(address: int) throws -> Device
+    pub fn scan() throws -> [int]
+    pub fn close()
+}
+```
+
+`i2c.Bus.open(number)` opens `/dev/i2c-N`, and `openPath` any other bus device. `scan()` probes every address and gives those where a device answers. `device(address)` takes a 7-bit address from 0x03 to 0x77; nothing is sent until the device is used.
+
+## Devices
+
+```vex
+pub struct Device {
+    pub let bus: Bus
+    pub let address: int
+
+    pub fn write(data: Bytes) throws
+    pub fn read(count: int) throws -> Bytes
+    pub fn writeRead(data: Bytes, count: int) throws -> Bytes
+
+    pub fn readRegister(register: int) throws -> int
+    pub fn writeRegister(register: int, value: int) throws
+    pub fn readRegister16(register: int) throws -> int
+    pub fn writeRegister16(register: int, value: int) throws
+    pub fn readRegisters(register: int, count: int) throws -> Bytes
+    pub fn writeRegisters(register: int, data: Bytes) throws
+}
+```
+
+- `write`, `read` and `writeRead` are plain I²C transfers, through the kernel's `I2C_RDWR`. `writeRead` sends `data`, then reads `count` bytes after a repeated start in one transfer, as reading a register of most chips needs.
+- The register functions are SMBus transfers, which every adapter supports, including those that can't do plain transfers. `readRegister16` and `writeRegister16` send the word low byte first, as SMBus does; swap the bytes for a chip that wants the high byte first. The block functions move 1 to 32 bytes.
+- Registers and byte values are 0 to 255, and words 0 to 65535. A value out of range throws before anything is sent.
+
+## Errors
+
+Every call that touches the bus throws an `Error` naming the bus, the address and the reason, with a hint for the usual ones:
+
+- `(no device answered at this address)`, after the system's reason, such as `Remote I/O error`, when nothing is wired at that address or the chip is powered off.
+- `Permission denied (add the user to the i2c group, or run as root)`
+- `Device or resource busy (a kernel driver holds this address)`
+
+## On other systems
+
+On macOS and Windows, programs that import `vex:i2c` build and run, and opening a bus throws `I2C needs Linux`, so code for a board can be checked on a laptop:
+
+```vex title="nobus.vx"
+import "vex:i2c"
+
+fn main() {
+    let bus = try i2c.Bus.open(1) catch e {
+        println("no bus: {e.message}")
+        return
+    }
+    bus.close()
+}
+```
+
+On a Mac this prints `no bus: can't open /dev/i2c-1: I2C needs Linux`.
+
+The kernel's `i2c-stub` module makes a simulated bus with chips for tests on Linux; `tools/devsim.sh` in the [vex-lang repository](https://github.com/vex-language/vex-lang) sets one up.
+
+## See also
+
+- [vex:spi](/docs/stdlib/spi) and [vex:serial](/docs/stdlib/serial)
+- [vex:gpio](/docs/stdlib/gpio)
+- [Bytes](/docs/language/bytes)
+- [Cross builds](/docs/tools/cross-builds)

@@ -76,7 +76,7 @@ What exists today:
 | Language | Variables, constants, functions and local functions, closures and trailing blocks, structs with `let` fields, `init` and `copy`, enums with raw values, `match` and patterns, optionals and null-aware elements, errors, generics, interfaces with static requirements, sealed interfaces, extensions of types and interfaces, extension types, records, lists, maps, sets, `Bytes`, ranges and slicing, generators, `repeat`, named loops and `defer`, operator overloading, getters, setters and `didSet`, type aliases, multi-line and raw strings, interpolation format specs and Unicode-aware strings. |
 | Concurrency | `async`/`await` with a built-in event loop, and isolates (parallel threads with separate heaps) with channels. |
 | Projects | Folders as modules, `pub` visibility, `package.toml`, packages from git with `vex get` and `package.lock`, and building your own C and Objective-C code into a project. C interop covers C structs, unions, enums, bitfields, constants, variadic functions, pointers to C memory and callbacks. |
-| Standard library | `vex:math`, `vex:strings`, `vex:time`, `vex:datetime`, `vex:os`, `vex:fs`, `vex:json`, `vex:regex`, `vex:random`, `vex:crypto`, `vex:isolate`, `vex:net`, `vex:gpio` and `vex:mqtt`. |
+| Standard library | `vex:math`, `vex:strings`, `vex:time`, `vex:datetime`, `vex:os`, `vex:fs`, `vex:json`, `vex:regex`, `vex:random`, `vex:crypto`, `vex:isolate`, `vex:net`, `vex:gpio`, `vex:i2c`, `vex:spi`, `vex:serial` and `vex:mqtt`. |
 | Memory | Automatic, with a generational garbage collector built into every program that scans objects by their exact layout and gives unused memory back to the system. |
 | Tools | `vex new`, `run`, `build`, `deploy`, `check`, `test`, `get`, `fmt`, `repl`, `lsp`, `dap`, `bind`, `doc`, `doctor`, `emit-c`, `ast`, `tokens`, `version` and `help`, stack traces in runtime errors, debugging at `.vx` lines in editors through `vex dap` and in lldb and gdb, and cross builds for Linux on arm64, armv7 and x86-64, both Mac processors and Windows, a VS Code extension and a JetBrains plugin. |
 
@@ -166,6 +166,9 @@ Read more in [The compiler](/docs/internals/compiler) and [Generated C](/docs/to
   <Card title="vex:isolate" href="/docs/stdlib/isolate" description="Starting isolates and counting cores." />
   <Card title="vex:net" href="/docs/stdlib/net" description="TCP, UDP, and TLS clients and servers." />
   <Card title="vex:gpio" href="/docs/stdlib/gpio" description="Pins, button presses and PWM on Linux boards." />
+  <Card title="vex:i2c" href="/docs/stdlib/i2c" description="Sensors and chips on an I²C bus." />
+  <Card title="vex:spi" href="/docs/stdlib/spi" description="Displays, converters and radios on an SPI bus." />
+  <Card title="vex:serial" href="/docs/stdlib/serial" description="Serial ports on Linux and macOS." />
   <Card title="vex:mqtt" href="/docs/stdlib/mqtt" description="An MQTT client with TLS and reconnects." />
 </Cards>
 
