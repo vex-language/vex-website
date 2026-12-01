@@ -66,6 +66,43 @@ A task runs `vex build`, `vex run` or `vex test` on a file or folder, the worksp
 
 The **Debug** button needs no `launch.json`. To pass arguments or pick another program, add a `vex` launch configuration; [Debugging](/docs/tools/debugging#launch-arguments) lists its arguments. Debugging needs lldb with Python, which Xcode's Command Line Tools include on macOS.
 
+## JetBrains IDEs
+
+The Vex plugin for JetBrains IDEs works in IntelliJ IDEA, including the free edition, Android Studio, CLion, GoLand, PyCharm, WebStorm and the other JetBrains IDEs, from version 2025.2 on. It adds:
+
+- Highlighting of `.vx` files, with bracket matching, comment toggling and the Vex file icon.
+- The language server, `vex lsp`, through the LSP4IJ plugin: everything in [What the language server does](#what-the-language-server-does).
+- Run configurations for `vex run` and `vex test`, with test results in the test runner tree and links from errors to their `.vx` lines.
+- Debugging with [`vex dap`](/docs/tools/debugging#in-an-editor-vex-dap): breakpoints, stepping, the call stack, variables and watches.
+- Live templates for `fn`, `struct`, `match`, `test` and more: type one in a `.vx` file and press Tab.
+
+### Installing the plugin
+
+The plugin isn't on the JetBrains Marketplace yet. Install a build from disk:
+
+1. Get `vex-jetbrains-<version>.zip`: download the `vex-jetbrains` artifact of a CI run of the [vex-lang repository](https://github.com/vex-language/vex-lang), or build it as shown below. Don't unzip it.
+2. In the IDE, open **Settings | Plugins**, search the **Marketplace** tab for **LSP4IJ** and install it. It runs the language server and the debugger.
+3. Still in **Settings | Plugins**, click the gear icon, choose **Install Plugin from Disk...**, and pick the zip.
+4. Restart the IDE.
+
+If `vex` isn't on the `PATH` the IDE sees, set it in **Settings | Languages & Frameworks | Vex**; an IDE started from the Dock or Finder on macOS doesn't get your shell's `PATH`. The same page turns the language server off.
+
+To build the plugin, run Gradle in the `editors/jetbrains` folder. It needs JDK 17 or later, and downloads JDK 21, the IDE it builds against and LSP4IJ on first use, about 1.5 GB:
+
+```sh
+cd editors/jetbrains
+./gradlew buildPlugin    # writes build/distributions/vex-jetbrains-<version>.zip
+```
+
+### Running, testing and debugging
+
+- **Run**: right-click a `.vx` file with `fn main`, or a folder with a `package.toml`, and choose **Run**. A file inside a project runs its whole project, as `vex run` does.
+- **Test**: right-click a file with `test "name" { }` blocks and choose **Run 'Tests in ...'**. Results show in the test runner; double-click a test to open its block.
+- **Debug**: put breakpoints in the gutter of a `.vx` file, right-click it and choose **Debug**. Debugging needs lldb with Python: Xcode's Command Line Tools on macOS, the `lldb` package on Linux.
+- **Run | Edit Configurations** holds the saved configurations. The **Vex** type takes the command (`vex run` or `vex test`), the file or folder, flags such as `--debug`, `--sanitize=address` or `-filter name`, program arguments, the working directory and environment variables. The **Vex Debug** type takes the program, its arguments, the working directory, environment variables and whether to stop at the start of `main`.
+
+Debugging a test from the test runner, rerunning a single test from the tree, and run icons in the gutter beside `fn main` and `test` blocks aren't there yet.
+
 ## What the language server does
 
 | Feature | What you see |
@@ -117,9 +154,7 @@ Point the editor at the command `vex lsp` for files ending in `.vx`. `vex` must 
 
 Any other editor with a Language Server Protocol client works the same way: run `vex lsp` for `.vx` files. For debugging, point a Debug Adapter Protocol client, such as Neovim's nvim-dap, at `vex dap`; see [Debugging](/docs/tools/debugging#in-an-editor-vex-dap).
 
-<Callout type="info" title="JetBrains">
-A JetBrains plugin for IntelliJ IDEA, Android Studio and CLion is on the [roadmap](/roadmap).
-</Callout>
+For IntelliJ IDEA, Android Studio, CLion and the other JetBrains IDEs, use the [Vex plugin](#jetbrains-ides).
 
 ## Format on save
 
