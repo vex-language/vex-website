@@ -1004,7 +1004,7 @@
           {
             "id": "V-803",
             "text": "`vex:gpio`: digital pins, edge events as streams, and PWM through the Linux character device",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
@@ -1022,7 +1022,7 @@
           {
             "id": "V-806",
             "text": "`vex deploy`: copy a build to a board over SSH and run it, streaming its output",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           }
         ]
