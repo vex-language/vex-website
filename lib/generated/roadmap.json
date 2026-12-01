@@ -975,6 +975,79 @@
     ]
   },
   {
+    "number": 7,
+    "title": "App essentials",
+    "version": "v0.7+",
+    "goal": null,
+    "sections": [
+      {
+        "title": null,
+        "tasks": [
+          {
+            "id": "V-600",
+            "text": "Navigation and routing",
+            "status": "todo",
+            "size": "L"
+          },
+          {
+            "id": "V-608",
+            "text": "`vex:net`: TCP and UDP sockets and TLS clients and servers on the event loop, using each system's own stack (Network.framework, SChannel, OpenSSL); needed by V-601 and V-805",
+            "status": "done",
+            "size": "L"
+          },
+          {
+            "id": "V-813",
+            "text": "TLS servers in `vex:net`: `net.listenTls` with a PEM certificate chain and key, on OpenSSL, Secure Transport and SChannel, and close waking the tasks that wait on a socket",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-601",
+            "text": "HTTP client with async/await or tasks, on V-608",
+            "status": "done",
+            "size": "XL"
+          },
+          {
+            "id": "V-602",
+            "text": "Local storage (key-value plus SQLite)",
+            "status": "done",
+            "size": "L"
+          },
+          {
+            "id": "V-603",
+            "text": "Images (network and assets), fonts, theming, dark mode",
+            "status": "todo",
+            "size": "L"
+          },
+          {
+            "id": "V-604",
+            "text": "Direct native API calls from Vex (Objective-C / JNI) without bridges",
+            "status": "todo",
+            "size": "XL"
+          },
+          {
+            "id": "V-605",
+            "text": "Package website: searchable index of packages in public git repos, with docs and scores",
+            "status": "todo",
+            "size": "XL"
+          },
+          {
+            "id": "V-607",
+            "text": "Package cache and public checksum log",
+            "status": "done",
+            "size": "L"
+          },
+          {
+            "id": "V-606",
+            "text": "Accessibility checks",
+            "status": "todo",
+            "size": "L"
+          }
+        ]
+      }
+    ]
+  },
+  {
     "number": 9,
     "title": "Devices and IoT",
     "version": "v0.9",
@@ -1033,7 +1106,7 @@
           {
             "id": "V-810",
             "text": "Spike: a freestanding runtime (no OS, no threads, a fixed heap set at build time) that blinks an LED and reads a sensor on an RP2040 or ESP32-C3; measures flash and RAM use and decides the next tasks",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
