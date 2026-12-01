@@ -4,6 +4,13 @@
     "public": "out",
     "cleanUrls": true,
     "trailingSlash": false,
+    "redirects": [
+      {
+        "source": "/docs/windows",
+        "destination": "/docs/install/windows",
+        "type": 301
+      }
+    ],
     "headers": [
       {
         "source": "**",

@@ -1,0 +1,124 @@
+---
+title: Download the SDK
+description: Download a Vex SDK archive for macOS, Linux or Windows, check it, unpack it and add vex to your PATH by hand.
+---
+
+import { Downloads } from '@/components/downloads';
+
+The [install command](/docs/install) does everything on this page for you. Use the archives when you want to choose the folder yourself, install on a machine without internet access, or pin a version.
+
+## Download
+
+SDK archives are published on the [GitHub Releases](https://github.com/vex-language/vex-lang/releases) page of the language repository when a version is tagged. **Stable** is for everyday use; **Beta** previews the next release.
+
+<Downloads />
+
+| System | Archive | What it holds |
+|---|---|---|
+| Windows (x64) | `vex-sdk-<version>-windows-x64.zip` | `vex.exe` and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw): clang, lld and the Windows headers and libraries. No Visual Studio is needed |
+| Linux (x64) | `vex-sdk-<version>-linux-x64.tar.xz` | `vex`, clang and lld, a [musl](https://musl.libc.org) sysroot and a static OpenSSL libcrypto. Programs are static executables that run on any x86-64 Linux |
+| macOS (Apple silicon) | `vex-sdk-<version>-macos-arm64.tar.xz` | `vex`; programs are built with Apple's Command Line Tools |
+| macOS (Intel) | `vex-sdk-<version>-macos-x64.tar.xz` | The same, for Intel Macs |
+
+On macOS the C compiler, the system headers and `swiftc` come from Apple's Command Line Tools, whose license doesn't allow passing them on. Install them once:
+
+```sh
+xcode-select --install
+```
+
+## Check the download
+
+Each release lists the archives' SHA-256 sums in `SHA256SUMS`. Compare the sum of your download with the line for its file:
+
+```sh
+shasum -a 256 vex-sdk-*.tar.xz     # macOS
+sha256sum vex-sdk-*.tar.xz         # Linux
+```
+
+```powershell
+Get-FileHash vex-sdk-*.zip         # Windows
+```
+
+## Unpack and add vex to your PATH
+
+<Tabs items={['macOS', 'Linux', 'Windows']}>
+  <Tab value="macOS">
+    ```sh
+    mkdir -p ~/sdk
+    tar -xJf ~/Downloads/vex-sdk-*-macos-arm64.tar.xz -C ~/sdk
+    echo 'export PATH="$HOME/sdk/vex-sdk/bin:$PATH"' >> ~/.zshrc
+    source ~/.zshrc
+    ```
+
+    zsh is the default shell on macOS; with bash, use `~/.bash_profile` instead of `~/.zshrc`.
+  </Tab>
+  <Tab value="Linux">
+    ```sh
+    mkdir -p ~/sdk
+    tar -xJf ~/Downloads/vex-sdk-*-linux-*.tar.xz -C ~/sdk
+    echo 'export PATH="$HOME/sdk/vex-sdk/bin:$PATH"' >> ~/.bashrc
+    source ~/.bashrc
+    ```
+
+    The bundled clang needs glibc 2.35 or newer on the machine that builds programs: Ubuntu 22.04, Debian 12, Fedora 36 or newer. The programs it builds run on any Linux for the same processor.
+  </Tab>
+  <Tab value="Windows">
+    Unzip the archive, for example to `C:\sdk`, so that `C:\sdk\vex-sdk\bin\vex.exe` exists. Then add that `bin` folder to your user `PATH` in PowerShell:
+
+    ```powershell
+    Expand-Archive "$HOME\Downloads\vex-sdk-*-windows-x64.zip" C:\sdk
+    [Environment]::SetEnvironmentVariable("Path", "C:\sdk\vex-sdk\bin;" + [Environment]::GetEnvironmentVariable("Path", "User"), "User")
+    ```
+
+    Open a new terminal for the change to take effect.
+  </Tab>
+</Tabs>
+
+The folder can live anywhere, even in a path with spaces or on another drive: `vex` finds the toolchain next to itself, after following symbolic links, so a link to `vex` from `/usr/local/bin` works too.
+
+Then check it as on the [install page](/docs/install#check-it): `vex version`.
+
+## First run on macOS and Windows
+
+Pre-release archives aren't signed or notarized yet, so the system may treat a `vex` downloaded with a browser as unknown software. The install command and Homebrew don't download with a browser, so they aren't affected. If the system holds `vex` back, clear that once, after unpacking:
+
+<Tabs items={['macOS', 'Windows']}>
+  <Tab value="macOS">
+    macOS marks browser downloads as quarantined. Unpacking the archive in Finder copies the mark to the files inside, and then the first run of `vex` says it can't be opened; unpacking with `tar` as shown above doesn't copy it. If you see that message, remove the mark from the SDK folder:
+
+    ```sh
+    xattr -dr com.apple.quarantine ~/sdk/vex-sdk
+    ```
+  </Tab>
+  <Tab value="Windows">
+    Windows marks files downloaded from the internet, and unpacking can copy the mark to the files inside. Unblock the SDK folder:
+
+    ```powershell
+    Get-ChildItem C:\sdk\vex-sdk -Recurse | Unblock-File
+    ```
+
+    If SmartScreen still shows "Windows protected your PC", choose **More info**, then **Run anyway**.
+  </Tab>
+</Tabs>
+
+Signed and notarized downloads are planned, and these steps won't be needed then. Programs you build with `vex` aren't affected: they never carry the download mark.
+
+## What's in the SDK
+
+```text
+vex-sdk/
+  bin/vex[.exe]           the command, with the standard library and runtime built in
+  toolchain/              the C toolchain (Windows and Linux only)
+  docs/                   the language guide and the standard library's API docs
+  version                 what this SDK is, as JSON
+  LICENSE-APACHE, LICENSE-MIT, LICENSE-RUNTIME-EXCEPTION
+  THIRD_PARTY_LICENSES    the notices of everything bundled
+```
+
+The standard library, the runtime and the C half of `vex:crypto` are embedded in the `vex` binary, so there is no `lib` folder.
+
+## See also
+
+- [Install](/docs/install)
+- [Upgrade or uninstall](/docs/install/manage)
+- [Troubleshooting](/docs/install/troubleshooting)
