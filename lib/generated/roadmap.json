@@ -943,7 +943,7 @@
           {
             "id": "V-510",
             "text": "VS Code extension: highlighting, snippets, the language server, formatting on save, run and debug buttons, tasks for `vex build`, `run` and `test`, and a test explorer",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
@@ -955,7 +955,7 @@
           {
             "id": "V-512",
             "text": "Snippets shared by both plugins: `struct`, `enum`, `interface`, `match`, `test`, `async fn` and the like",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           },
           {
@@ -992,7 +992,7 @@
           {
             "id": "V-801",
             "text": "Async tasks and generators on 32-bit ARM: the stack switch for armv7, with the collector's register scan",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
@@ -1015,7 +1015,7 @@
           },
           {
             "id": "V-805",
-            "text": "MQTT client package with TLS, reconnects and a stream of messages",
+            "text": "MQTT client package with TLS, reconnects and a stream of messages; needs TCP sockets and TLS first",
             "status": "todo",
             "size": "M"
           },
