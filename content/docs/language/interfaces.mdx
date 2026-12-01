@@ -128,6 +128,34 @@ error: 'area' doesn't match Shape: expected fn() -> float, found fn() -> int
   |        ^^^^
 ```
 
+A method that doesn't throw can meet a requirement that does, as in Swift. Calls through the interface still need `try`, since another type's method may throw; calls on the type itself don't:
+
+```vex title="throws_req.vx"
+interface Loader {
+    fn load() throws -> int
+}
+
+struct Fixed: Loader {
+    value: int
+    fn load() -> int => value
+}
+
+fn total(l: Loader) throws -> int {
+    return try l.load() * 2
+}
+
+fn main() throws {
+    let f = Fixed(value: 21)
+    println(f.load())
+    println(try total(f))
+}
+```
+
+```text title="Output"
+21
+42
+```
+
 A method that implements an interface can't be `async`: `'load' can't be async, since it implements Loader`. It is `static` exactly when the requirement is: `'area' can't be static, since it implements Shape`, and `'make' must be static, since it implements Make`.
 
 ### Conformance is declared, not inferred
@@ -994,7 +1022,7 @@ round, radius 2.0 square 3.0
 - An interface holds methods (with or without default bodies), `get`/`set` property requirements, static requirements and generic methods. No fields and no operators.
 - `Self` in a requirement is the implementing type. An interface with a static requirement, a generic method or a requirement that uses `Self` can only be a constraint, and those requirements have no defaults.
 - A type implements an interface only by listing it after `:`, in the type's own declaration.
-- Every required member must exist with exactly the declared type. A field can meet a `get` or `set` requirement.
+- Every required member must exist with exactly the declared type. A field can meet a `get` or `set` requirement. A method that doesn't throw can meet a requirement that throws.
 - Methods that implement an interface can't be `async`, and are `static` exactly when the requirement is.
 - Defaults call the implementing type's versions of other members. Two defaults with the same name must be resolved by the type.
 - An interface value exposes only the interface's members, prints as the value inside, and can't be compared with `==`. `is`, `as?` and type patterns get the concrete type back.

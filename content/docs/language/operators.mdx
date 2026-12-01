@@ -337,7 +337,7 @@ fn main() {
 ```
 
 - Assignment is a statement, not an expression. `let y = (x = 3)` and `if x = 1` don't compile; in a condition, the compiler reports `use == to compare in a condition`.
-- There is no `++` or `--`. Write `x += 1`.
+- There is no `++` or `--`. Write `x += 1`. `x++` gives `Vex has no ++ operator`, and `--x` gives `Vex has no -- operator` with the hint `write x -= 1`; a negated negation is written `-(-x)`.
 - A map entry can't use a compound operator, because the key may be missing: `m["a"] += 1` gives `the key may be missing, so '+=' can't be used on a map entry`. Write `m["a"] = (m["a"] ?? 0) + 1`. See [Maps](/docs/language/maps).
 - Only a variable, element or field can be assigned to: `can't assign to this expression`.
 
@@ -463,7 +463,7 @@ fn main() {
 true
 ```
 
-`try` is special: it covers arithmetic after it but not `??` or comparisons. `try a() + b()` handles errors from both calls, and `try? parse(s) ?? 0` gives `0` when parsing fails. See [Errors](/docs/language/errors).
+`try` is special: it covers the whole expression after it, comparisons, `&&`, `||` and ranges included, except a `??` right after the first operand. `try a() + b()` and `try a() == b() && ready` handle errors from both calls, and `try? parse(s) ?? 0` gives `0` when parsing fails. See [Errors](/docs/language/errors#what-try-covers).
 
 When an expression mixes levels in a way that isn't obvious, add parentheses. They never change the meaning of an already-correct expression and cost nothing.
 

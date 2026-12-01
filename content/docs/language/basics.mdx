@@ -543,7 +543,7 @@ Use `.copy()` on a list or map when you need an independent one. [Memory](/docs/
 - Every `let` and `var` needs a value.
 - Functions, structs, enums and type aliases can't be declared inside a function. Store a [closure](/docs/language/closures) in a variable instead of a nested function.
 - A local variable that is never used gets a warning, `'total' is never used`, with the hint `use it, remove it, or name it _total`; a name that starts with `_` says it is meant to be unused. An `import` the file never uses gets a warning too. A `var` that is never changed doesn't.
-- `x++` and `x--` don't exist; write `x += 1`.
+- `x++`, `x--`, `++x` and `--x` don't exist; write `x += 1`. The compiler says so: `Vex has no ++ operator`.
 - Writing `count := 0` gives `missing 'let' or 'var' before 'count'`.
 
 ## Comparison
