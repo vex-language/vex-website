@@ -7,9 +7,13 @@ Vex runs on Windows 10 and 11 on x86-64. The SDK brings its own C compiler, clan
 
 ## Install the SDK
 
-<Callout type="info" title="No release yet">
-Vex is pre-release, and no version has been tagged yet. SDK archives will be published on the [GitHub Releases](https://github.com/vex-language/vex-lang/releases) page; until then, [build from source](#build-from-source).
-</Callout>
+Run the install command in PowerShell. It downloads the SDK, checks it, unpacks it to `%USERPROFILE%\sdk\vex-sdk` and adds `vex` to your user `PATH`, with no administrator rights:
+
+```powershell
+irm https://vexlang.org/install.ps1 | iex
+```
+
+### By hand
 
 The Windows SDK is one zip, `vex-sdk-<version>-windows-x64.zip`. It holds `vex.exe` with the standard library and runtime built in, the documentation, and the LLVM-MinGW toolchain: clang, lld and the Windows headers and libraries, using the UCRT C runtime.
 
@@ -132,7 +136,7 @@ The `PATH` change reaches only terminals opened after it. Open a new terminal, o
 
 ### SmartScreen or antivirus warnings
 
-Pre-release builds of `vex.exe` aren't signed yet, so SmartScreen may hold them back the first time they run, and antivirus software may scan them. Unblock the unpacked SDK folder with `Unblock-File`, as [Install](/docs/install#first-run-on-macos-and-windows) shows, or choose **More info**, then **Run anyway**. Programs you build yourself can be scanned too, which slows their first start.
+Pre-release builds of `vex.exe` aren't signed yet, so SmartScreen may hold them back the first time they run, and antivirus software may scan them. Unblock the unpacked SDK folder with `Unblock-File`, as [First run](/docs/install/downloads#first-run-on-macos-and-windows) shows, or choose **More info**, then **Run anyway**. Programs you build yourself can be scanned too, which slows their first start.
 
 ### No C compiler found
 

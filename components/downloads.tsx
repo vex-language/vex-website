@@ -1,5 +1,6 @@
 'use client';
 import { Apple, Check, Copy, Download, Info, Monitor, Terminal } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { cn } from '@/lib/cn';
 import {
@@ -33,11 +34,16 @@ const managers = [
 ];
 
 /// A one-line shell command with a button that copies it.
-function CopyCommand({ command }: { command: string }) {
+export function CopyCommand({ command, size = 'md' }: { command: string; size?: 'md' | 'lg' }) {
   const [copied, setCopied] = useState(false);
   return (
-    <div className="flex min-w-0 items-center gap-2 rounded-lg border border-slate-800 bg-code py-1.5 pr-1.5 pl-3">
-      <code className="min-w-0 flex-1 truncate font-mono text-[13px] text-slate-200">
+    <div
+      className={cn(
+        'flex min-w-0 items-center gap-2 border border-slate-800 bg-code',
+        size === 'lg' ? 'rounded-xl py-3 pr-3 pl-4' : 'rounded-lg py-1.5 pr-1.5 pl-3',
+      )}
+    >
+      <code className={cn('min-w-0 flex-1 font-mono text-slate-200', size === 'lg' ? 'overflow-x-auto whitespace-nowrap text-sm' : 'truncate text-[13px]')}>
         <span className="text-slate-500 select-none">$ </span>
         {command}
       </code>
@@ -126,9 +132,9 @@ export function Downloads() {
         {state.status === 'error' && (
           <Notice>
             Couldn&apos;t load the release list. Try again later, or{' '}
-            <a href="#build-from-source" className="font-medium text-ocean underline dark:text-blue-400">
+            <Link href="/docs/install/source" className="font-medium text-ocean underline dark:text-blue-400">
               build Vex from source
-            </a>
+            </Link>
             .
           </Notice>
         )}
@@ -147,9 +153,9 @@ export function Downloads() {
             ) : (
               'For now, '
             )}
-            <a href="#build-from-source" className="font-medium text-ocean underline dark:text-blue-400">
+            <Link href="/docs/install/source" className="font-medium text-ocean underline dark:text-blue-400">
               build it from source
-            </a>
+            </Link>
             .
           </Notice>
         )}

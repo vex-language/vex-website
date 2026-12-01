@@ -1,0 +1,69 @@
+---
+title: Build from source
+description: Build the vex compiler from its Go source on macOS, Linux or Windows and add it to your PATH.
+---
+
+Build from source to try the newest changes before a release, or to work on the compiler. For everyday use, the [install command](/docs/install) is quicker.
+
+## What you need
+
+- Go 1.23 or newer, to build `vex`.
+- A C compiler, to build programs: `clang` or `gcc` on macOS and Linux, and clang from LLVM-MinGW on Windows (`winget install MartinStorsjo.LLVM-MinGW.UCRT`).
+
+On Linux, install a C compiler with `sudo apt install build-essential`, `sudo dnf install gcc` or `sudo pacman -S base-devel`.
+
+## Build
+
+```sh
+git clone https://github.com/vex-language/vex-lang.git
+cd vex-lang
+./build.sh
+```
+
+The script runs `go build` and writes the compiler to `bin/vex`, then prints its version:
+
+```text
+Built bin/vex (vex 0.1.0-dev+3a88a7e)
+```
+
+The part after `+` is the git commit the compiler was built from, with `-dirty` added when the working tree had uncommitted changes. The compiler has no Go dependencies outside the standard library, and the standard library and runtime are embedded in `bin/vex`, so it works on its own: you can copy it anywhere.
+
+## Add it to your PATH
+
+<Tabs items={['macOS and Linux', 'Windows']}>
+  <Tab value="macOS and Linux">
+    ```sh
+    echo 'export PATH="'"$PWD"'/bin:$PATH"' >> ~/.zshrc
+    source ~/.zshrc
+    ```
+
+    Use `~/.bashrc` instead of `~/.zshrc` with bash.
+  </Tab>
+  <Tab value="Windows">
+    `./build.sh` works from Git Bash. From PowerShell, build and add the folder to your user `PATH`, then open a new terminal:
+
+    ```powershell
+    go build -o bin\vex.exe .\cmd\vex
+    [Environment]::SetEnvironmentVariable("Path", "$PWD\bin;" + [Environment]::GetEnvironmentVariable("Path", "User"), "User")
+    ```
+  </Tab>
+</Tabs>
+
+Then check it as on the [install page](/docs/install#check-it): `vex version`.
+
+## Extra packages for vex:crypto
+
+Without the SDK's toolchain, a program that imports `vex:crypto` needs a little more: on macOS, `swiftc` from the Command Line Tools, which `xcode-select --install` provides; on Linux, OpenSSL 3's development files (`sudo apt install libssl-dev` or `sudo dnf install openssl-devel`).
+
+## Update
+
+```sh
+cd vex-lang
+git pull
+./build.sh
+```
+
+## See also
+
+- [The compiler](/docs/internals/compiler)
+- [Troubleshooting](/docs/install/troubleshooting)

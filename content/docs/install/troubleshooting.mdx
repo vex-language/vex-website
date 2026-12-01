@@ -1,0 +1,113 @@
+---
+title: Troubleshooting
+description: Fix a Vex install that doesn't work - vex not found, blocked downloads, a missing C compiler - and check your tools with vex doctor.
+---
+
+If your problem isn't here, [open an issue](https://github.com/vex-language/vex-lang/issues/new) with the command you ran and what it printed. An install that fails is a bug we want to hear about.
+
+## `command not found: vex`
+
+Your shell can't find `vex` on the `PATH`. Open a new terminal first: a `PATH` change reaches only terminals opened after it. If that doesn't help, check that the folder on your `PATH` really contains the `vex` binary, and that the line was added to the file of the shell you use: run `echo $SHELL` to see which one that is.
+
+On Windows the message is `The term 'vex' is not recognized`; see [Vex on Windows](/docs/install/windows#troubleshooting).
+
+## The system won't open vex
+
+macOS says `vex` can't be opened, or Windows shows "Windows protected your PC". This happens to archives downloaded with a browser, because pre-release builds aren't signed yet. [First run on macOS and Windows](/docs/install/downloads#first-run-on-macos-and-windows) shows the one command that clears it. The install command isn't affected.
+
+## The install command stops
+
+| Message | What to do |
+|---|---|
+| `couldn't find the newest release` | GitHub didn't answer. Try again in a minute, or name the version: `VEX_VERSION=0.2.0` |
+| `has no download for ...` | That release has no archive for your system. See what exists in [Download the SDK](/docs/install/downloads), or [build from source](/docs/install/source) |
+| `the download is damaged` | The file didn't arrive whole. Run the command again |
+| `xz is needed to unpack Vex` | Install it with `sudo apt install xz-utils` or `sudo dnf install xz`, then run the command again |
+| `exists and isn't a Vex SDK` | The folder the SDK goes to holds something else. Move it away, or choose another place with `VEX_HOME` |
+
+## No C compiler found
+
+```text
+vex: no C compiler found; install clang (on macOS: xcode-select --install) or set $CC
+```
+
+`vex check` works without a C compiler, but `vex run` and `vex build` need one. On Windows and Linux the SDK brings its own; check that `toolchain/` is still next to `bin/`. On macOS run `xcode-select --install`. Or point `CC` at a compiler you have:
+
+<Tabs items={['macOS and Linux', 'Windows']}>
+  <Tab value="macOS and Linux">
+    ```sh
+    export CC=gcc
+    ```
+  </Tab>
+  <Tab value="Windows">
+    ```powershell
+    $env:CC = "C:\Program Files\LLVM\bin\clang.exe"
+    ```
+  </Tab>
+</Tabs>
+
+`vex` looks for the C compiler in this order: the command in `CC` if it is set, which may be a full path with spaces; then `toolchain/bin/clang` of the SDK `vex` belongs to; then `clang`, `cc` or `gcc` on your `PATH`.
+
+## `CC` names a missing program
+
+```text
+vex: running the C compiler (nosuchcc): exec: "nosuchcc": executable file not found in $PATH
+```
+
+The `CC` environment variable is set to a command that doesn't exist. Fix it, or remove it with `unset CC` (`Remove-Item Env:CC` in PowerShell) so that `vex` finds its compiler by itself.
+
+## The C compiler fails on generated code
+
+```text
+vex: the C compiler (/usr/bin/clang) failed on generated code; this is a bug in vex
+```
+
+Vex checks your program before it writes any C, so C that doesn't compile is a bug in the compiler, not in your code. This can also happen with a C compiler that isn't `clang` or `gcc`, since the generated C needs their extensions. Please report it with the program that triggers it at [github.com/vex-language/vex-lang](https://github.com/vex-language/vex-lang).
+
+## `vex:crypto` doesn't build
+
+On macOS, a program that imports `vex:crypto` needs `swiftc`: run `xcode-select --install`. On Linux with your own compiler instead of the SDK's, install OpenSSL 3's development files: `sudo apt install libssl-dev` or `sudo dnf install openssl-devel`.
+
+## `no package.toml`
+
+```text
+vex: no package.toml in .; create one with:
+
+[package]
+name = "myapp"
+```
+
+`vex run`, `vex build` and `vex check` without a file name work on the project in the current folder, which needs a `package.toml`. Either name the file to run, as in `vex run hello.vx`, or create the project file. See [Modules](/docs/projects/modules).
+
+## Check the tools with vex doctor
+
+When a build fails for a reason you can't see, ask `vex` what it found on your machine:
+
+```sh
+vex doctor
+```
+
+```text
+Doctor summary (to see all details, run vex doctor -v):
+[✓] Vex (0.2.0)
+[✓] C toolchain - builds Vex programs (Apple clang 21.0.0)
+[✓] git - downloads packages for vex get (git 2.50.1)
+[✓] Xcode - builds iOS apps (Xcode 26.4)
+[!] Android toolchain - builds Android apps (NDK 29.0.13113456)
+    ! Java 11.0.26 is too old; Android builds need JDK 17 or newer
+      Set $JAVA_HOME to Android Studio's JDK
+
+! Doctor found issues in 1 category.
+```
+
+Only a missing C toolchain stops Vex from building programs. The other lines are warnings about tools for later, such as phone apps, and you can ignore them until you need those. `vex doctor` says what is missing and how to install it, and never installs anything itself. `vex doctor -v` shows where each tool was found, including whether the C compiler is the one bundled with the SDK. See [vex doctor](/docs/tools/cli#vex-doctor).
+
+## `go: command not found` when building from source
+
+`build.sh` needs Go 1.23 or newer. Install it from [go.dev/dl](https://go.dev/dl/) or your package manager, then run `./build.sh` again.
+
+## See also
+
+- [Vex on Windows](/docs/install/windows)
+- [The vex command](/docs/tools/cli)
+- [Compile errors](/docs/tools/compile-errors)

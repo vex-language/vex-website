@@ -1,0 +1,72 @@
+---
+title: Upgrade or uninstall
+description: Upgrade Vex to a new version, install a specific version, or remove it completely.
+---
+
+## Upgrade
+
+<Tabs items={['Install command', 'Download', 'Homebrew', 'winget', 'From source']}>
+  <Tab value="Install command">
+    Run the [install command](/docs/install) again. It replaces the SDK folder with the newest release and leaves your `PATH` as it is.
+  </Tab>
+  <Tab value="Download">
+    Download the new archive, delete the old `vex-sdk` folder and unpack the new one in its place. Your `PATH` stays the same.
+  </Tab>
+  <Tab value="Homebrew">
+    ```sh
+    brew upgrade vex
+    ```
+  </Tab>
+  <Tab value="winget">
+    ```powershell
+    winget upgrade VexLanguage.Vex
+    ```
+  </Tab>
+  <Tab value="From source">
+    ```sh
+    cd vex-lang
+    git pull
+    ./build.sh
+    ```
+  </Tab>
+</Tabs>
+
+Run `vex version` to confirm the new version. Vex is in early development, so a new version may change the language; recompile your programs after upgrading.
+
+## Choose a version or a folder
+
+The install command reads a few environment variables:
+
+| Variable | What it does |
+|---|---|
+| `VEX_VERSION` | Installs that version, such as `0.2.0`, instead of the newest |
+| `VEX_CHANNEL` | `stable`, or `beta` for the newest release of any kind. Without it, the newest stable release is installed, or the newest release while there is no stable one |
+| `VEX_HOME` | The folder that receives `vex-sdk`. The default is `~/sdk`, or `%USERPROFILE%\sdk` on Windows |
+| `VEX_NO_PATH` | Set to `1` to leave your `PATH` alone |
+
+<Tabs items={['macOS and Linux', 'Windows']}>
+  <Tab value="macOS and Linux">
+    ```sh
+    curl -fsSL https://vexlang.org/install.sh | VEX_VERSION=0.2.0 sh
+    ```
+  </Tab>
+  <Tab value="Windows">
+    ```powershell
+    $env:VEX_VERSION = "0.2.0"; irm https://vexlang.org/install.ps1 | iex
+    ```
+  </Tab>
+</Tabs>
+
+## Uninstall
+
+Vex keeps nothing outside its own folder except its cache, `vex` in the system's cache folder (`~/Library/Caches/vex` on macOS, `~/.cache/vex` on Linux, `%LocalAppData%\vex` on Windows). It holds the packages `vex get` downloads and the C libraries of the standard library compiled for your programs, such as the SQLite that [`vex:sqlite`](/docs/stdlib/sqlite) links. Programs you built with `vex build` don't depend on it.
+
+1. Run `vex clean` to empty the build cache and remove the downloaded packages, which are read-only.
+2. Delete the `vex-sdk` folder (`~/sdk/vex-sdk` with the install command), or your `vex-lang` clone. With a package manager, run `brew uninstall vex` or `winget uninstall VexLanguage.Vex` instead, and skip step 4.
+3. Delete the `vex` cache folder above, and `~/.vex` if an older version made it.
+4. Remove the folder from your `PATH`: the `export PATH=...` line under `# Vex` in `~/.zshrc`, `~/.bashrc` or `~/.bash_profile`, or the entry in your user `Path` on Windows.
+
+## See also
+
+- [Install](/docs/install)
+- [Download the SDK](/docs/install/downloads)

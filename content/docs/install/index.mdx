@@ -1,0 +1,65 @@
+---
+title: Install Vex
+description: One command, about a minute. Vex lives in its own folder and needs no administrator rights.
+---
+
+import { InstallCommand, NextPage, ReleaseNote } from '@/components/install';
+
+<ReleaseNote />
+
+<Steps>
+<Step>
+
+### Install
+
+<InstallCommand />
+
+</Step>
+<Step>
+
+### Check it
+
+Open a new terminal, then:
+
+```sh
+vex version
+```
+
+```text
+vex 0.2.0
+```
+
+</Step>
+<Step>
+
+### Say hello
+
+```sh
+vex new hello
+cd hello
+vex run
+```
+
+```text title="Output"
+Hello, world!
+```
+
+If you see the greeting, everything works.
+
+</Step>
+</Steps>
+
+<Callout title="Didn't work?">
+That's our bug, not yours. Installing is where a young language breaks first. [Troubleshooting](/docs/install/troubleshooting) covers the common cases; if yours isn't there, [open an issue](https://github.com/vex-language/vex-lang/issues/new) and paste what you saw.
+</Callout>
+
+## Other ways to install
+
+<Cards>
+  <Card title="Download the SDK" href="/docs/install/downloads" description="Archives for every system, with checksums." />
+  <Card title="Build from source" href="/docs/install/source" description="Needs Go 1.23 and a C compiler." />
+  <Card title="Vex on Windows" href="/docs/install/windows" description="The console, paths and what differs." />
+  <Card title="Upgrade or uninstall" href="/docs/install/manage" description="One command each way." />
+</Cards>
+
+<NextPage href="/docs/first-program" title="Your first program" description="Read the code, change it, break it, build a binary. Five minutes." />
