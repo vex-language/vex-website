@@ -1,0 +1,185 @@
+---
+title: Microcontrollers
+description: Experimental builds for the RP2040 of a Raspberry Pi Pico with vex build --target rp2040, with no operating system and a heap fixed at build time, --heap, the toolchain they need, what works there, the flash and RAM a program takes, and what isn't supported yet.
+---
+
+<Callout type="warn" title="Experimental">
+Microcontroller builds are an experiment. The target, the board functions and what runs there may change, and nothing yet copies a program to a board. So far they have run in emulators only, not on a real Pico.
+</Callout>
+
+`vex build --target rp2040` builds a program for the RP2040 of a Raspberry Pi Pico. There is no operating system on the board: the program carries the whole Vex runtime, with its event loop, async tasks and garbage collector, in a heap whose size is fixed when it is built.
+
+```sh
+vex build --target rp2040 blink.vx
+```
+
+```text title="Output"
+Built blink.elf for rp2040: 31 KB of flash, 74 KB of RAM
+```
+
+The result is an ELF file, `<out>.elf`, and `vex build` prints the flash and RAM it takes.
+
+## A first program
+
+Until Vex has a module for the board's pins, a program reaches them through [externs](/docs/projects/c-interop) to functions the board's C code defines. This one blinks the Pico's LED and reads the chip's temperature sensor:
+
+```vex title="blink.vx"
+import "vex:time"
+
+extern fn pinOutput(pin: int) as "vx_board_gpio_output"
+extern fn pinWrite(pin: int, on: bool) as "vx_board_gpio_write"
+extern fn pinRead(pin: int) -> bool as "vx_board_gpio_read"
+extern fn temperature() -> float as "vx_board_temperature"
+
+async fn main() {
+    let led = 25                                           // the Pico's LED
+    pinOutput(led)
+    for i in 0..6 {
+        pinWrite(led, i % 2 == 0)
+        await time.sleep(100)
+        println("led {if pinRead(led) { "on" } else { "off" }} toggles {i + 1}")
+    }
+    println("temperature {temperature():.1} C")
+    println("done")
+}
+```
+
+`println` writes to UART0, on pins GP0 and GP1 at 115200 baud, so a USB-to-serial adapter or the Raspberry Pi Debug Probe shows the output. On an emulated Pico it prints:
+
+```text
+led on toggles 1
+led off toggles 2
+led on toggles 3
+led off toggles 4
+led on toggles 5
+led off toggles 6
+temperature 25.7 C
+done
+```
+
+The program is `examples/mcu/blink.vx` in the [vex-lang repository](https://github.com/vex-language/vex-lang).
+
+| Function | What it does |
+|---|---|
+| `vx_board_gpio_output(pin: int)` | Makes a pin an output |
+| `vx_board_gpio_write(pin: int, on: bool)` | Drives an output pin high or low |
+| `vx_board_gpio_read(pin: int) -> bool` | Reads a pin's level |
+| `vx_board_temperature() -> float` | Reads the RP2040's temperature sensor, in degrees Celsius |
+
+## The heap
+
+The heap is one block of RAM set aside when the program is built, shared by the collector and the C library. `--heap` sets its size, with a `k` or `m` suffix (default `64k`), out of the RP2040's 264 KB:
+
+```sh
+vex build --target rp2040 --heap 16k blink.vx
+```
+
+```text title="Output"
+Built blink.elf for rp2040: 31 KB of flash, 26 KB of RAM
+```
+
+- `main` runs on an 8 KB stack, and each async task gets a 4 KB stack from the heap.
+- A heap that doesn't fit is a build error: `vex: the program doesn't fit in the 264 KB of RAM of the RP2040: its variables, its 300 KB heap and its 8 KB stack are too large; choose a smaller heap with --heap`.
+- `--heap` is for microcontroller targets only; elsewhere it is a usage error.
+- The collector doesn't move objects, so a program that keeps many small objects for a long time can run out of a small heap with little live data. Give it a larger `--heap`.
+
+## What works
+
+- Async functions, `await time.sleep`, timers, channels between tasks, generators, closures, structs, enums, errors, lists, maps and sets work as they do elsewhere. While every task waits, the core sleeps until the timer's next alarm.
+- `vex:time`, `vex:json`, `vex:regex`, `vex:math`, `vex:strings` and `datetime.utc` work. Math functions such as `math.sin` and `math.sqrt` use short implementations rather than a full math library, so results may differ from other systems in the last digit.
+- Runtime errors and stack overflows print their usual message and source line to UART0, then halt the core, since there is nothing to return to:
+
+```text
+error: index 5 is out of range for a list of length 3
+ --> panic.vx:6
+```
+
+- `os.target` is `.none` and `os.arch` is `.armv6m`. These cases exist only in microcontroller builds, so a `match os.target` in other programs needs no case for them. See [Platform conditionals](/docs/stdlib/os#platform-conditionals).
+
+## What isn't supported yet
+
+A program that uses something the board can't provide fails to build, with a message that names it:
+
+```text
+vex: rp2040 has no operating system, so the program can't use files
+```
+
+| Feature | Why |
+|---|---|
+| `vex:fs`, `os.cwd` | No files |
+| `input()` | No standard input yet |
+| `os.run`, `os.output` | No other programs |
+| `os.setEnv` | No environment; `os.env` returns `nil` and `os.args()` is empty |
+| Isolates | No threads |
+| `vex:random` | It seeds from the system |
+| `datetime.now()` and local times | No time zones; `datetime.utc` works |
+| `vex:net`, `vex:http`, `vex:mqtt`, `vex:sqlite`, `vex:storage`, `vex:crypto` | Built on the operating system or a C library |
+| `vex:gpio`, `vex:i2c`, `vex:spi`, `vex:serial` | Built on Linux devices; use the board functions above |
+| Sanitizers and `frameworks` in `[c]` | Need a hosted toolchain |
+
+Deep recursion runs out of the 8 KB and 4 KB stacks sooner than on a computer, and stops with `stack overflow`.
+
+## What it costs
+
+Built for `rp2040` with the default 64 KB heap. Flash is code and constants; RAM is variables, the heap and the 8 KB main stack.
+
+| Program | Flash | RAM |
+|---|---|---|
+| `println("hi")` | 19.1 KB | 74.9 KB |
+| A pin and `await time.sleep` in a loop | 23.7 KB | 74.9 KB |
+| A list of 1000 ints, `reduce` and a float | 28.3 KB | 74.9 KB |
+| `blink.vx` above | 30.6 KB | 74.9 KB |
+| Linked lists, maps, generators, enums, float printing and two tasks | 45.0 KB | 74.9 KB |
+
+- RAM is the heap plus about 9 KB. With `--heap 16k`, each of these programs takes about 26 KB, leaving most of the RP2040's 264 KB of RAM and 2 MB of flash to the program.
+- Every program pays for the event loop and the collector. Printing pulls in number formatting, and a check at the start of each function, which turns running out of stack into a message, adds about 9% to flash.
+- Collections pause the program for about half a millisecond, whatever the heap size, since most look only at young objects.
+
+These figures come from emulators: QEMU and Renode's RP2040 models. Code on a real Pico runs from flash through a cache, so it may be slower.
+
+## The toolchain
+
+A build needs clang, lld and compiler-rt's builtins for ARMv6-M, which give the Pico's Cortex-M0+ the division and floating point it lacks. Few clang installations include those builtins, so `tools/mcu-sysroot.sh` in the [vex-lang repository](https://github.com/vex-language/vex-lang) builds them from LLVM's sources in a few seconds:
+
+```sh
+tools/mcu-sysroot.sh ~/sysroots/armv6m
+vex build --target rp2040 --sysroot ~/sysroots/armv6m blink.vx
+```
+
+```text title="Output"
+Downloading compiler-rt 19.1.7
+Built /Users/you/sysroots/armv6m/lib/libclang_rt.builtins-armv6m.a from 136 files
+Built blink.elf for rp2040: 31 KB of flash, 74 KB of RAM
+```
+
+- `--sysroot` or `VEX_SYSROOT_ARMV6M` names the folder; the variable saves typing it on every build.
+- The script needs `curl`, `tar` and `llvm-ar`. On a Mac, Apple's clang works, and `brew install lld llvm` adds the rest; on Linux, install `clang`, `lld` and `llvm`.
+- Without the builtins, the build stops and says how to make them:
+
+```text
+vex: building for rp2040 needs compiler-rt's builtins for ARMv6-M, which give the Cortex-M0+ division and floating point; make them with tools/mcu-sysroot.sh <dir> from the repository, then name the folder with --sysroot or $VEX_SYSROOT_ARMV6M
+```
+
+### Testing in QEMU
+
+`--target mps2-an385` builds the same runtime for the Cortex-M board that QEMU emulates, which is how Vex's own tests run microcontroller programs. Its pins 0 and 1 are the board's two LEDs, it has no temperature sensor, and output and the exit code come back through semihosting:
+
+```sh
+vex build --target mps2-an385 app.vx
+qemu-system-arm -M mps2-an385 -nographic -semihosting -kernel app.elf
+```
+
+## Coming next
+
+- Reading and writing the chip's registers and handling interrupts from Vex, with modules for pins, the ADC, PWM and UART input in place of the board externs.
+- Copying a program to a Pico from `vex`, and a serial monitor for its console.
+- More boards. Another Cortex-M board needs only a small board file and a linker script; the ESP32-C3 needs RISC-V support in the runtime.
+
+Progress is tracked in [Phase 9 on the roadmap](/roadmap#phase-9).
+
+## See also
+
+- [Cross builds](/docs/tools/cross-builds)
+- [The vex command](/docs/tools/cli#vex-build)
+- [vex:os](/docs/stdlib/os#platform-conditionals)
+- [C interop](/docs/projects/c-interop)
