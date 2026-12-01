@@ -1,6 +1,6 @@
 ---
 title: The vex command
-description: Every vex subcommand, argument and flag, how file and project mode work, creating projects, where binaries go, cross builds, formatting, the REPL and the language server, packages, API docs, checking the toolchain, debug, trace and sanitizer builds, exit codes, and the environment variables the compiler and runtime read.
+description: Every vex subcommand, argument and flag, how file and project mode work, creating projects, where binaries go, cross builds, flashing microcontrollers and their serial console, formatting, the REPL and the language server, packages, API docs, checking the toolchain, debug, trace and sanitizer builds, exit codes, and the environment variables the compiler and runtime read.
 ---
 
 `vex` is the compiler and toolchain in one command. It checks Vex source, translates it to C, calls a C compiler to build a native executable, and can run the result right away. It also creates projects, formats source files, runs a REPL and a language server for editors, fetches packages, writes API documentation and checks the tools it builds with. This page documents every subcommand as of version `0.1.0-dev`.
@@ -17,6 +17,8 @@ vex <command> [arguments]
 | [`vex run [flags] [file or folder] [-- args]`](#vex-run) | Compile and run a program |
 | [`vex build [file or folder] [-o out] [flags]`](#vex-build) | Build a native executable |
 | [`vex deploy [file or folder] [user@host[:dir]] [flags] [-- args]`](#vex-deploy) | Run a program on a board over SSH |
+| [`vex flash [file or folder] [flags]`](#vex-flash) | Copy a program to a microcontroller over USB |
+| [`vex monitor [--port path] [--baud n]`](#vex-monitor) | Show a board's serial console |
 | [`vex emit-c [file or folder]`](#vex-emit-c) | Print the generated C code |
 | [`vex check [file or folder]`](#vex-check) | Check a program for errors without building it |
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
@@ -292,6 +294,62 @@ vex deploy --no-run --keep app.vx pi@raspberrypi.local
 | `--keep` | Leave the program on the board after it runs |
 
 A `[deploy]` section in `package.toml` can name the `host`, `target` and `dir`, so `vex deploy` alone deploys the project. [Deploying to a board](/docs/tools/cross-builds#deploying-to-a-board) covers it in full.
+
+## vex flash
+
+```text
+vex flash [file or folder] [flags]
+```
+
+Builds the program for a Raspberry Pi Pico as a UF2 file and copies it to the board in BOOTSEL mode, which then restarts and runs it. Hold the board's BOOTSEL button while plugging it in, and it shows up as a USB drive named `RPI-RP2`, which `vex flash` finds by itself. This is experimental and has been tested against simulated drives only, not a real board yet:
+
+```sh
+vex flash blink.vx              # build and copy
+vex flash blink.uf2             # a UF2 file built before, or an .elf file
+vex flash blink.vx --monitor    # then show the board's console
+```
+
+```text title="Output"
+Built blink.uf2 for rp2040: 31 KB of flash, 74 KB of RAM
+Flashed blink.uf2 to the rp2040 at /Volumes/RPI-RP2
+```
+
+| Flag | Effect |
+|---|---|
+| `--target board` | The board (default: `rp2040`, the only one with a UF2 boot loader so far) |
+| `--heap size` | The heap, as for `vex build` (default `64k`) |
+| `--sysroot dir` | compiler-rt's builtins for the board |
+| `--drive dir` | The board's drive, when it is mounted somewhere else |
+| `--monitor` | Show the board's console after flashing, as [`vex monitor`](#vex-monitor) does; the port opens before the copy, so nothing the program prints at start is lost |
+| `--port path` | The serial port of `--monitor` (default: the only USB serial port plugged in) |
+| `--baud n` | The speed of `--monitor` (default `115200`) |
+
+It exits with status 1 when no board or several are found, or when the board keeps its drive after the copy. `vex build --target rp2040 -o app.uf2` writes the UF2 file without copying it. [Flashing a board](/docs/tools/microcontrollers#flashing-a-board) covers it in full.
+
+## vex monitor
+
+```text
+vex monitor [--port path] [--baud n]
+```
+
+Opens a serial port, shows what arrives and sends what you type, with Enter as a newline, until Ctrl-C or Ctrl-]. It is the console of a board flashed with `vex flash`: a Pico prints to UART0 (GP0 sends, GP1 receives) at 115200 baud, which a USB-to-serial adapter or a Raspberry Pi Debug Probe brings to the computer:
+
+```sh
+vex monitor                     # the only USB serial port plugged in
+vex monitor --port /dev/ttyUSB0
+vex monitor COM3 --baud 9600
+```
+
+```text title="Output"
+Connected to /dev/cu.usbserial-0001 at 115200 baud; Ctrl-C or Ctrl-] quits
+```
+
+| Flag | Effect |
+|---|---|
+| `--port path` | The serial port, such as `/dev/cu.usbserial-0001`, `/dev/ttyUSB0` or `COM3` (default: the only USB serial port plugged in); it can also be the only argument |
+| `--baud n` | The speed (default `115200`) |
+
+With no USB serial port, or several, it says so and exits with status 1. It has been tested on pseudo-terminals on macOS and Linux, not yet with a real adapter or on Windows. See [The serial console](/docs/tools/microcontrollers#the-serial-console).
 
 ## vex check
 
@@ -652,6 +710,8 @@ Commands:
   run [flags] [file or folder] [-- args] Compile and run a program
   build [file or folder] [-o out] [flags] Build a native executable
   deploy [file or folder] [user@host[:dir]] [flags] [-- args] Run a program on a board over SSH
+  flash [file or folder] [flags] Copy a program to a microcontroller over USB
+  monitor [--port path] [--baud n] Show a board's serial console
   emit-c [file or folder] Print the generated C code
   check [file or folder] Check a program for errors
   test [file or folder] [flags] Run the program's tests
@@ -877,7 +937,7 @@ On macOS the sanitizer ends the program with an abort signal, so `vex run` adds 
 | Code | Meaning |
 |---|---|
 | 0 | Success. For `vex run`, the program exited with 0. For `vex test`, every test passed or there were none |
-| 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test or a `-filter` that matched nothing. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler |
+| 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test or a `-filter` that matched nothing. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler. For `vex flash`, no board in BOOTSEL mode, several, or one that didn't restart. For `vex monitor`, no serial port, several, or one that can't be opened |
 | 2 | Usage error: an unknown command, an unknown flag, a missing `-o`, `-filter` or `-timeout` value, too many targets, a bad `--sanitize` list, an unknown or unsupported `--target`, or a name `vex new` can't use |
 | any | `vex run` and `vex deploy` pass on the program's exit status: 1 after a runtime error or an error escaping `main`, the value given to `os.exit`, or 128 plus the signal number |
 

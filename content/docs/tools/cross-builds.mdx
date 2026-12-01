@@ -1,6 +1,6 @@
 ---
 title: Cross builds
-description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, including the experimental rp2040 microcontroller target, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, including the experimental rp2040 microcontroller target and its UF2 files, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
 ---
 
 `vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
@@ -132,13 +132,14 @@ A Windows program built on macOS or Linux needs the clang of [LLVM-MinGW](https:
 
 ## Microcontrollers
 
-`--target rp2040` builds an experimental program for a Raspberry Pi Pico, with no operating system and a heap fixed at build time with `--heap`. The program is an ELF file, and `vex build` prints the flash and RAM it takes:
+`--target rp2040` builds an experimental program for a Raspberry Pi Pico, with no operating system and a heap fixed at build time with `--heap`. The program is an ELF file, or a UF2 file for the board's USB boot loader when the output ends in `.uf2`, and `vex build` prints the flash and RAM it takes:
 
 ```sh
 vex build --target rp2040 --heap 32k blink.vx
+vex build --target rp2040 -o blink.uf2 blink.vx
 ```
 
-See [Microcontrollers](/docs/tools/microcontrollers) for what runs there and the toolchain it needs.
+`vex flash` builds the UF2 file and copies it to a Pico in BOOTSEL mode, and `vex monitor` shows its serial console. See [Microcontrollers](/docs/tools/microcontrollers) for what runs there, flashing and the toolchain it needs.
 
 ## Deploying to a board
 

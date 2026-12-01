@@ -1,63 +1,200 @@
 ---
 title: Microcontrollers
-description: Experimental builds for the RP2040 of a Raspberry Pi Pico with vex build --target rp2040, with no operating system and a heap fixed at build time, --heap, the toolchain they need, what works there, the flash and RAM a program takes, and what isn't supported yet.
+description: Experimental builds for the RP2040 of a Raspberry Pi Pico with vex build --target rp2040, copying them to the board with vex flash and UF2 files, its serial console with vex monitor, registers and interrupts with vex:mmio and vex:rp2040, the heap fixed at build time with --heap, the toolchain they need, what works there, the flash and RAM a program takes, and what isn't supported yet.
 ---
 
 <Callout type="warn" title="Experimental">
-Microcontroller builds are an experiment. The target, the board functions and what runs there may change, and nothing yet copies a program to a board. So far they have run in emulators only, not on a real Pico.
+Microcontroller builds are an experiment. The target, the modules and what runs there may change. So far they have run in emulators only: the programs, pins, alarms and interrupts in QEMU and Renode, and `vex flash` and `vex monitor` against simulated drives and serial ports. None of it has been tried on a real Pico, USB-to-serial adapter or Windows COM port yet.
 </Callout>
 
 `vex build --target rp2040` builds a program for the RP2040 of a Raspberry Pi Pico. There is no operating system on the board: the program carries the whole Vex runtime, with its event loop, async tasks and garbage collector, in a heap whose size is fixed when it is built.
 
 ```sh
-vex build --target rp2040 blink.vx
+vex flash button.vx --monitor
 ```
 
 ```text title="Output"
-Built blink.elf for rp2040: 31 KB of flash, 74 KB of RAM
+Built button.uf2 for rp2040: 33 KB of flash, 74 KB of RAM
+Flashed button.uf2 to the rp2040 at /Volumes/RPI-RP2
+Connected to /dev/cu.usbserial-0001 at 115200 baud; Ctrl-C or Ctrl-] quits
 ```
 
-The result is an ELF file, `<out>.elf`, and `vex build` prints the flash and RAM it takes.
+[`vex flash`](#flashing-a-board) builds the program, copies it to a Pico held in BOOTSEL mode and, with `--monitor`, shows what it prints through [`vex monitor`](#the-serial-console). [`vex:rp2040`](/docs/stdlib/rp2040) drives the chip's pins and timer alarms, and [`vex:mmio`](/docs/stdlib/mmio) reaches any register and interrupt.
 
 ## A first program
 
-Until Vex has a module for the board's pins, a program reaches them through [externs](/docs/projects/c-interop) to functions the board's C code defines. This one blinks the Pico's LED and reads the chip's temperature sensor:
+This program toggles the Pico's LED each time a button between GP15 and ground is pressed. It waits for the pin's interrupt rather than polling it, so the core sleeps between presses:
 
-```vex title="blink.vx"
-import "vex:time"
-
-extern fn pinOutput(pin: int) as "vx_board_gpio_output"
-extern fn pinWrite(pin: int, on: bool) as "vx_board_gpio_write"
-extern fn pinRead(pin: int) -> bool as "vx_board_gpio_read"
-extern fn temperature() -> float as "vx_board_temperature"
+```vex title="button.vx"
+import "vex:rp2040"
 
 async fn main() {
-    let led = 25                                           // the Pico's LED
-    pinOutput(led)
-    for i in 0..6 {
-        pinWrite(led, i % 2 == 0)
-        await time.sleep(100)
-        println("led {if pinRead(led) { "on" } else { "off" }} toggles {i + 1}")
+    let led = rp2040.outputPin(25)                         // the Pico's LED
+    let button = rp2040.inputPin(15, pull: .up)
+
+    let alarm = rp2040.Alarm(number: 1)
+    let start = rp2040.micros()
+    await alarm.sleep(micros: 1500)
+    println("alarm after {rp2040.micros() - start >= 1500}")
+
+    println("press the button on GP15")
+    var presses = 0
+    for await _ in button.edges(.falling, debounceMs: 20) {
+        presses += 1
+        led.toggle()
+        println("press {presses}, led {if led.read() { "on" } else { "off" }}")
     }
-    println("temperature {temperature():.1} C")
-    println("done")
 }
 ```
 
-`println` writes to UART0, on pins GP0 and GP1 at 115200 baud, so a USB-to-serial adapter or the Raspberry Pi Debug Probe shows the output. On an emulated Pico it prints:
+`println` writes to UART0, on pins GP0 and GP1 at 115200 baud. On an emulated Pico whose button is pressed twice, bouncing each time, it prints:
 
 ```text
-led on toggles 1
-led off toggles 2
-led on toggles 3
-led off toggles 4
-led on toggles 5
-led off toggles 6
-temperature 25.7 C
-done
+alarm after true
+press the button on GP15
+press 1, led on
+press 2, led off
 ```
 
-The program is `examples/mcu/blink.vx` in the [vex-lang repository](https://github.com/vex-language/vex-lang).
+The program is `examples/mcu/button.vx` in the [vex-lang repository](https://github.com/vex-language/vex-lang), and CI runs it in Renode.
+
+## Flashing a board
+
+```text
+vex flash [file or folder] [flags]
+```
+
+`vex flash` builds the program as a UF2 file, the format the RP2040's boot loader takes over USB, and copies it to a board in BOOTSEL mode, which then restarts and runs it. No driver or debug probe is needed:
+
+1. Hold the Pico's BOOTSEL button while plugging it in. It shows up as a USB drive named `RPI-RP2`.
+2. Run `vex flash app.vx`. It finds the drive by itself, copies the file, and waits for the drive to go, which means the board took every block and restarted.
+
+```sh
+vex flash blink.vx                           # build, copy, wait for the restart
+vex flash .                                  # the project in this folder
+vex flash blink.uf2                          # a UF2 file built before
+vex flash blink.vx --drive /mnt/pico         # a drive mounted elsewhere
+```
+
+| Flag | Effect |
+|---|---|
+| `--target board` | The board (default: `rp2040`, the only one with a UF2 boot loader so far) |
+| `--heap size` | The heap, as for `vex build` (default `64k`) |
+| `--sysroot dir` | compiler-rt's builtins for the board; see [The toolchain](#the-toolchain) |
+| `--drive dir` | The board's drive, when it is mounted somewhere else |
+| `--monitor` | Show the board's console after flashing; the port opens before the copy, so nothing the program prints at start is lost |
+| `--port path` | The serial port of `--monitor` (default: the only USB serial port plugged in) |
+| `--baud n` | The speed of `--monitor` (default `115200`) |
+
+- The program can be a `.vx` file, a project folder, a `.uf2` file, whose blocks must be for the RP2040, or an `.elf` file from `vex build`, which is converted.
+- A drive is any folder whose `INFO_UF2.TXT` says `Board-ID: RPI-RP2`: among `/Volumes` on macOS, `/media`, `/run/media` and `/mnt` on Linux, and the drive letters on Windows, so a renamed drive still counts. The RP2350's drive is a different board and isn't taken.
+- macOS may report the drive going away as a disk that wasn't ejected properly. That is the board restarting.
+- When it can't go on, it says what to do:
+
+```text
+vex: no rp2040 in BOOTSEL mode was found. Hold the board's BOOTSEL button while plugging it in, so it shows up as a drive named RPI-RP2, then run vex flash again
+```
+
+On Linux the message adds how to mount a drive that wasn't mounted by itself (`udisksctl mount -b /dev/sdX1`). Several boards in BOOTSEL mode ask for `--drive`, and a board that keeps its drive 15 seconds after the copy is reported as not having restarted.
+
+### UF2 files
+
+`vex build` writes a UF2 file instead of an ELF file when the output ends in `.uf2`, without copying it anywhere:
+
+```sh
+vex build --target rp2040 -o blink.uf2 blink.vx
+```
+
+```text title="Output"
+Built blink.uf2 for rp2040: 31 KB of flash, 74 KB of RAM
+```
+
+Copying that file to the `RPI-RP2` drive by hand, from Finder, Explorer or `cp`, flashes the board as well. Other output names still give `<out>.elf`, and `mps2-an385`, which has no UF2 boot loader, refuses `-o app.uf2`.
+
+## The serial console
+
+```text
+vex monitor [--port path] [--baud n]
+```
+
+`vex monitor` opens a serial port, shows what arrives and sends what you type. A Pico's console is UART0: GP0 sends and GP1 receives, at 115200 baud. A USB-to-serial adapter or a Raspberry Pi Debug Probe wired to those pins and to ground brings it to the computer:
+
+```sh
+vex monitor                                  # the only USB serial port plugged in
+vex monitor --port /dev/ttyUSB0 --baud 9600
+vex monitor COM3                             # the port as the only argument
+```
+
+```text title="Output"
+Connected to /dev/cu.usbserial-0001 at 115200 baud; Ctrl-C or Ctrl-] quits
+```
+
+- Without `--port`, it looks for USB adapters: `/dev/cu.usbserial*`, `cu.usbmodem*`, `cu.SLAB_USBtoUART*` and `cu.wchusbserial*` on macOS, `/dev/ttyUSB*` and `/dev/ttyACM*` on Linux, and the COM ports on Windows. With one plugged in it uses it; with several it asks for `--port`.
+- Keys go out as they are typed, and Enter sends a newline (`\n`), which is what a Vex program reading lines expects. Ctrl-C or Ctrl-] quits, on every system.
+- The port is opened raw, 8 data bits, no parity, 1 stop bit and no flow control.
+- `vex flash --monitor` opens the port before copying the program, then shows its console, so the first lines it prints aren't lost.
+
+`vex monitor` is part of the toolchain, written in Go. Programs that read serial ports themselves on Linux and macOS use [`vex:serial`](/docs/stdlib/serial).
+
+## Registers and interrupts
+
+Two modules reach the hardware, and only microcontroller builds take them:
+
+- [`vex:rp2040`](/docs/stdlib/rp2040) has the RP2040's pins, with edges that are awaited, its timer alarms, the microseconds since the chip started, and the chip's atomic register aliases. Its pins are named as in [`vex:gpio`](/docs/stdlib/gpio): `rp2040.outputPin(25)`, `rp2040.inputPin(15, pull: .up)`.
+- [`vex:mmio`](/docs/stdlib/mmio), which `vex:rp2040` is written on, reads and writes any 32-bit memory-mapped register and waits for any interrupt, by the addresses and numbers of the chip's datasheet.
+
+```vex
+import "vex:mmio"
+import "vex:rp2040"
+
+/// Waits [micros] microseconds on alarm 2 of the RP2040's timer, which
+/// rp2040.Alarm also drives.
+async fn alarm(micros: int) {
+    let timer = mmio.Register(address: 0x4005_4000)
+    timer.offset(0x38).atomicSetBits(1 << 2)               // INTE: alarm 2
+    let now = timer.offset(0x28).read()                    // TIMERAWL
+    timer.offset(0x18).write(now + micros)                 // ALARM2, low 32 bits
+    await mmio.Interrupt(number: 2).wait()                 // TIMER_IRQ_2
+}
+```
+
+A register is an [extension type](/docs/language/extensions#extension-types) over its address, so it costs nothing over an `int`, and each read or write is one volatile load or store.
+
+### How interrupts reach Vex code
+
+An interrupt handler is never Vex code: the garbage collector isn't reentrant, so code that allocated in an interrupt could find the heap halfway through a change. Instead, the handler, in the runtime's C, acknowledges the interrupt, records that it fired and returns, and the event loop wakes. The task awaiting `wait()`, or a pin's edge, then runs like any other, so it can allocate, print and await again.
+
+- The RP2040's pin and alarm interrupts are acknowledged by the board, which keeps each pin's edges until code takes them, so no edge is lost while no task waits.
+- Any other interrupt is masked when it fires and unmasked by the next `wait`, so code clears its cause, such as a timer's flag, before waiting again.
+- `wait` remembers one firing: an interrupt that fires twice before the task runs is reported once. Every task waiting for it wakes.
+- While every task waits, the core sleeps until the next timer alarm or interrupt.
+- Interrupt 0 of the RP2040, TIMER_IRQ_0, and alarm 0 with it, belong to the event loop. A number the board can't use, or a register address that isn't a multiple of 4, stops the program:
+
+```text
+error: register address 0x40000002 isn't a 32-bit address that is a multiple of 4
+ --> vex:mmio/mmio.vx:89
+  at Register.check (vex:mmio/mmio.vx:89)
+  at Register.write (vex:mmio/mmio.vx:39)
+  at main (register_panic.vx:5)
+```
+
+### On other targets
+
+`vex check` and the editor work on programs that import the modules on any computer, but building them for another target stops:
+
+```text
+vex: vex:mmio can only be used on a microcontroller, with no operating system; build with --target rp2040, or --target mps2-an385 for QEMU, instead of for macos-arm64
+```
+
+`vex:rp2040` builds only for `--target rp2040`.
+
+### Board functions
+
+The board's C code still has functions for what the modules don't cover yet, reached through [externs](/docs/projects/c-interop). This one reads the RP2040's temperature sensor:
+
+```vex
+extern fn temperature() -> float as "vx_board_temperature"
+```
 
 | Function | What it does |
 |---|---|
@@ -65,6 +202,8 @@ The program is `examples/mcu/blink.vx` in the [vex-lang repository](https://gith
 | `vx_board_gpio_write(pin: int, on: bool)` | Drives an output pin high or low |
 | `vx_board_gpio_read(pin: int) -> bool` | Reads a pin's level |
 | `vx_board_temperature() -> float` | Reads the RP2040's temperature sensor, in degrees Celsius |
+
+`examples/mcu/blink.vx` in the repository blinks the LED and reads the temperature with them.
 
 ## The heap
 
@@ -85,7 +224,8 @@ Built blink.elf for rp2040: 31 KB of flash, 26 KB of RAM
 
 ## What works
 
-- Async functions, `await time.sleep`, timers, channels between tasks, generators, closures, structs, enums, errors, lists, maps and sets work as they do elsewhere. While every task waits, the core sleeps until the timer's next alarm.
+- Async functions, `await time.sleep`, timers, channels between tasks, generators, closures, structs, enums, errors, lists, maps and sets work as they do elsewhere. While every task waits, the core sleeps until the timer's next alarm or an interrupt.
+- `vex:rp2040` and `vex:mmio` drive the hardware, as [above](#registers-and-interrupts).
 - `vex:time`, `vex:json`, `vex:regex`, `vex:math`, `vex:strings` and `datetime.utc` work. Math functions such as `math.sin` and `math.sqrt` use short implementations rather than a full math library, so results may differ from other systems in the last digit.
 - Runtime errors and stack overflows print their usual message and source line to UART0, then halt the core, since there is nothing to return to:
 
@@ -114,7 +254,8 @@ vex: rp2040 has no operating system, so the program can't use files
 | `vex:random` | It seeds from the system |
 | `datetime.now()` and local times | No time zones; `datetime.utc` works |
 | `vex:net`, `vex:http`, `vex:mqtt`, `vex:sqlite`, `vex:storage`, `vex:crypto` | Built on the operating system or a C library |
-| `vex:gpio`, `vex:i2c`, `vex:spi`, `vex:serial` | Built on Linux devices; use the board functions above |
+| `vex:gpio`, `vex:i2c`, `vex:spi`, `vex:serial` | Built on Linux devices; use `vex:rp2040`, or `vex:mmio` for other peripherals |
+| The ADC, PWM and UART input | Not in `vex:rp2040` yet; the temperature sensor has a [board function](#board-functions) |
 | Sanitizers and `frameworks` in `[c]` | Need a hosted toolchain |
 
 Deep recursion runs out of the 8 KB and 4 KB stacks sooner than on a computer, and stops with `stack overflow`.
@@ -125,14 +266,17 @@ Built for `rp2040` with the default 64 KB heap. Flash is code and constants; RAM
 
 | Program | Flash | RAM |
 |---|---|---|
-| `println("hi")` | 19.1 KB | 74.9 KB |
-| A pin and `await time.sleep` in a loop | 23.7 KB | 74.9 KB |
-| A list of 1000 ints, `reduce` and a float | 28.3 KB | 74.9 KB |
-| `blink.vx` above | 30.6 KB | 74.9 KB |
-| Linked lists, maps, generators, enums, float printing and two tasks | 45.0 KB | 74.9 KB |
+| `println("hi")` | 19.3 KB | 75.1 KB |
+| A pin and `await time.sleep` in a loop | 23.9 KB | 75.1 KB |
+| A register write and one awaited interrupt | 24.7 KB | 75.1 KB |
+| A list of 1000 ints, `reduce` and a float | 28.5 KB | 75.1 KB |
+| `examples/mcu/blink.vx`, with the board functions | 30.7 KB | 75.2 KB |
+| `button.vx` above: pins, an alarm, a debounced edge stream and printing | 32.8 KB | 75.2 KB |
+| Linked lists, maps, generators, enums, float printing and two tasks | 45.2 KB | 75.1 KB |
 
 - RAM is the heap plus about 9 KB. With `--heap 16k`, each of these programs takes about 26 KB, leaving most of the RP2040's 264 KB of RAM and 2 MB of flash to the program.
-- Every program pays for the event loop and the collector. Printing pulls in number formatting, and a check at the start of each function, which turns running out of stack into a message, adds about 9% to flash.
+- Every program pays for the event loop and the collector, and 160 bytes of flash and 148 bytes of RAM for interrupts, whether it uses them or not. Printing pulls in number formatting, and a check at the start of each function, which turns running out of stack into a message, adds about 9% to flash.
+- A register read or write, with the check of its address, is about 16 bytes of code.
 - Collections pause the program for about half a millisecond, whatever the heap size, since most look only at young objects.
 
 These figures come from emulators: QEMU and Renode's RP2040 models. Code on a real Pico runs from flash through a cache, so it may be slower.
@@ -162,24 +306,33 @@ vex: building for rp2040 needs compiler-rt's builtins for ARMv6-M, which give th
 
 ### Testing in QEMU
 
-`--target mps2-an385` builds the same runtime for the Cortex-M board that QEMU emulates, which is how Vex's own tests run microcontroller programs. Its pins 0 and 1 are the board's two LEDs, it has no temperature sensor, and output and the exit code come back through semihosting:
+`--target mps2-an385` builds the same runtime for the Cortex-M board that QEMU emulates, which is how Vex's own tests run microcontroller programs. It has `vex:mmio`, so tests drive its CMSDK timer through registers and wait for the timer's interrupt. Its pins 0 and 1 are the board's two LEDs, it has no temperature sensor, and output and the exit code come back through semihosting:
 
 ```sh
 vex build --target mps2-an385 app.vx
 qemu-system-arm -M mps2-an385 -nographic -semihosting -kernel app.elf
 ```
 
+## Not yet tried
+
+Everything on this page has been checked in emulators and against simulated devices, not on hardware:
+
+- The boot code, clocks, UART, pins, alarms and interrupts pass in QEMU and in Renode's RP2040 models, but a real Pico can still differ.
+- `vex flash` writes UF2 files that match those of Microsoft's `uf2conv.py` byte for byte, and its drive search and copy were tested on simulated drives. Whether each system mounts and unmounts a real board's drive as expected hasn't been seen.
+- `vex monitor` was tested on pseudo-terminals on macOS and Linux. Real USB-to-serial adapters, and the Windows serial port and console code, haven't been tried.
+
 ## Coming next
 
-- Reading and writing the chip's registers and handling interrupts from Vex, with modules for pins, the ADC, PWM and UART input in place of the board externs.
-- Copying a program to a Pico from `vex`, and a serial monitor for its console.
+- The ADC, PWM and UART input in `vex:rp2040`, so programs need no board functions.
+- A USB console on the RP2040 itself, so the Pico's own cable carries it, flashing through a debug probe, and restarting a running program into BOOTSEL.
 - More boards. Another Cortex-M board needs only a small board file and a linker script; the ESP32-C3 needs RISC-V support in the runtime.
 
-Progress is tracked in [Phase 9 on the roadmap](/roadmap#phase-9).
+The microcontroller tasks of [Phase 9 on the roadmap](/roadmap#phase-9) are done; these are next.
 
 ## See also
 
 - [Cross builds](/docs/tools/cross-builds)
-- [The vex command](/docs/tools/cli#vex-build)
+- [vex:rp2040](/docs/stdlib/rp2040) and [vex:mmio](/docs/stdlib/mmio)
+- [The vex command](/docs/tools/cli#vex-flash)
 - [vex:os](/docs/stdlib/os#platform-conditionals)
 - [C interop](/docs/projects/c-interop)

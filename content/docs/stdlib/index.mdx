@@ -5,7 +5,7 @@ description: What comes with every Vex program, from built-in functions, number 
 
 Vex ships with two layers of library code. Built-ins, such as `println`, `int(...)`, `int.parse` and the members of strings, lists, maps, sets and `Bytes`, are part of the language and need no import. Standard modules, such as `vex:math` and `vex:fs`, come with the compiler and are imported by name.
 
-The standard library covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, cryptography, the clock, the process environment, parallel work, networking with TCP, UDP, TLS and HTTP, SQLite databases and key-value storage, MQTT, and the pins, I²C and SPI buses and serial ports of boards. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
+The standard library covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, cryptography, the clock, the process environment, parallel work, networking with TCP, UDP, TLS and HTTP, SQLite databases and key-value storage, MQTT, the pins, I²C and SPI buses and serial ports of boards, and the registers, interrupts and pins of microcontrollers. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
 
 ## Built-ins
 
@@ -54,6 +54,8 @@ The full reference, with every signature and edge case, is on [Built-ins](/docs/
 | `vex:spi` | Chips on an SPI bus of a Linux board: full-duplex transfers in modes 0 to 3: `Device` | [spi](/docs/stdlib/spi) |
 | `vex:serial` | Serial ports on Linux and macOS, read and written without blocking, and pseudo-terminals for tests: `Port`, `ports`, `openPseudoTerminal` | [serial](/docs/stdlib/serial) |
 | `vex:mqtt` | An MQTT 3.1.1 client with QoS 0 to 2, TLS, wills and reconnects, and messages as a stream: `Client`, `Message`, `topicMatches` | [mqtt](/docs/stdlib/mqtt) |
+| `vex:mmio` | Memory-mapped registers and awaited interrupts, in [microcontroller builds](/docs/tools/microcontrollers) only (experimental): `Register`, `Interrupt` | [mmio](/docs/stdlib/mmio) |
+| `vex:rp2040` | The RP2040's pins with awaited edges, timer alarms in microseconds and atomic register aliases, with `--target rp2040` only (experimental): `outputPin`, `inputPin`, `Pin`, `Alarm`, `micros` | [rp2040](/docs/stdlib/rp2040) |
 
 ## Importing a module
 
@@ -84,7 +86,7 @@ error: unknown module 'vex:maths'
  --> badmod.vx:1:8
   |
 1 | import "vex:maths"
-  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mqtt, vex:net, vex:os, vex:random, vex:regex, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:time
+  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mmio, vex:mqtt, vex:net, vex:os, vex:random, vex:regex, vex:rp2040, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:time
 ```
 
 Using a module without importing it tells you the line to add:
