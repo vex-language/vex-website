@@ -1,11 +1,116 @@
 ---
 title: Debugging
-description: Building with --debug so lldb and gdb show the Vex source, setting breakpoints by .vx line, stepping, reading variables and call stacks, and where the generated C still shows through.
+description: Debugging Vex in an editor with the vex dap debug adapter, building with --debug so lldb and gdb show the Vex source, setting breakpoints by .vx line, stepping, reading variables and call stacks, and where the generated C still shows through.
 ---
 
 A program built with `vex build --debug` carries debug information that points at your `.vx` files. A debugger such as lldb or gdb shows the Vex source, stops at breakpoints set by `.vx` line, and steps from statement to statement.
 
-## Build for the debugger
+There are two ways to use it: in an editor through `vex dap`, which shows everything in Vex terms, or with lldb or gdb in a terminal.
+
+## In an editor: vex dap
+
+`vex dap` is the Vex debug adapter. An editor that speaks the Debug Adapter Protocol, such as VS Code or Neovim with nvim-dap, starts it and talks to it over standard input and output. It builds the program with `--debug`, runs it under lldb, and shows it as Vex:
+
+- Breakpoints are set by `.vx` line. A breakpoint on a line with no code moves to the next statement.
+- Stepping goes from statement to statement. Stepping in goes into Vex functions and closures, never into the runtime.
+- The call stack shows Vex function names and lines, such as `Cart.total` and `closure in main`.
+- Variables show Vex values, as `println` shows them inside a list, with strings quoted: `Cart(items: [Item(name: "tea", price: 3)])`. Structs and lists open up into their fields and elements, and only the locals whose declarations have run are listed.
+- The watch and hover panels evaluate a variable, its fields and its list elements, as in `self.items[1].price` or `cart.items[0].price`. Other expressions, such as `sum + 1`, aren't evaluated: `only variables, their fields and list elements can be evaluated`.
+- The program's output shows in the editor's debug console.
+
+Here is a small program:
+
+```vex title="cart.vx"
+struct Item {
+    name: string
+    price: int
+}
+
+struct Cart {
+    items: [Item] = []
+
+    fn add(item: Item) {
+        items.push(item)
+    }
+
+    fn total() -> int {
+        var sum = 0
+        for item in items {
+            sum += item.price
+        }
+        return sum
+    }
+}
+
+fn main() {
+    let cart = Cart()
+    cart.add(Item(name: "tea", price: 3))
+    cart.add(Item(name: "cake", price: 4))
+    println("total: {cart.total()}")
+}
+```
+
+With a breakpoint on line 16, the first pass of the loop in `Cart.total` stops there, and the editor shows:
+
+```text
+Call stack           Locals
+  Cart.total  16       self = Cart(items: [Item(name: "tea", price: 3), Item(name: "cake", price: 4)])
+  main        26       sum = 0
+                       item = Item(name: "tea", price: 3)
+```
+
+### Launch arguments
+
+| Argument | What it is |
+|---|---|
+| `program` | The `.vx` file or project folder to debug |
+| `args` | The program's arguments, as a list of strings |
+| `cwd` | The folder it runs in |
+| `env` | More environment variables, such as `{"DEBUG": "1"}` |
+| `stopOnEntry` | Stop at the start of `main` |
+
+<Tabs items={['VS Code', 'Neovim']}>
+  <Tab value="VS Code">
+    With the [Vex extension](/docs/tools/editors#vs-code), press F5 or the **Debug** button in a `.vx` file to debug it without a `launch.json`. To set arguments, add a configuration:
+
+    ```json title=".vscode/launch.json"
+    {
+      "version": "0.2.0",
+      "configurations": [
+        {
+          "type": "vex",
+          "request": "launch",
+          "name": "Debug",
+          "program": "${workspaceFolder}/main.vx",
+          "args": [],
+          "cwd": "${workspaceFolder}"
+        }
+      ]
+    }
+    ```
+  </Tab>
+  <Tab value="Neovim">
+    With [nvim-dap](https://github.com/mfussenegger/nvim-dap):
+
+    ```lua title="init.lua"
+    local dap = require('dap')
+    dap.adapters.vex = { type = 'executable', command = 'vex', args = { 'dap' } }
+    dap.configurations.vex = {
+      { type = 'vex', request = 'launch', name = 'Debug', program = '${file}' },
+    }
+    ```
+  </Tab>
+</Tabs>
+
+### Requirements and limits
+
+- `vex dap` needs lldb with Python support, such as the lldb of Xcode's Command Line Tools on macOS or the `lldb` package on Linux. It runs `lldb` from the `PATH`, and `VEX_LLDB` names another one.
+- Pausing a running program isn't supported on Windows; breakpoints and stepping are.
+- Evaluating is limited to variables, fields and list elements, as above.
+
+## In a terminal: lldb and gdb
+
+### Build for the debugger
 
 ```sh
 vex build --debug app.vx
@@ -20,7 +125,7 @@ Kept the C code in app.c
 
 `vex run --debug` and `vex test --debug` build the same way, but in a temporary folder, so use `vex build --debug` for a program you want to open in a debugger.
 
-## Breakpoints and stepping
+### Breakpoints and stepping
 
 Here is a small program:
 
@@ -75,7 +180,7 @@ Set a breakpoint on line 4 of `app.vx` and run it:
 
 Stepping moves from one Vex statement to the next. In the loop above, `next` goes from line 4 back to line 3 and then to line 4 again with the next element.
 
-## Variables and the call stack
+### Variables and the call stack
 
 Local variables and parameters keep their Vex names with a `v_` prefix, so `sum` is `v_sum`. Numbers and booleans show their values; strings show their bytes and length:
 
@@ -103,6 +208,7 @@ Lists, maps, structs and other objects show as pointers to their runtime represe
 
 ## See also
 
+- [Editor setup](/docs/tools/editors)
 - [The vex command](/docs/tools/cli#--debug)
 - [Generated C](/docs/tools/generated-c#debugging)
 - [Runtime errors](/docs/tools/runtime-errors)

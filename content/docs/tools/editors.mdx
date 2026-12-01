@@ -12,6 +12,7 @@ The Vex extension for VS Code adds everything below with no setup:
 - Highlighting of `.vx` files, including `{interpolation}` in strings, multi-line and raw strings, and `///` doc comments with `[references]`.
 - The language server, `vex lsp`, with format on save turned on for Vex files.
 - A **Run** button in the editor title, which runs the file's project, or the file when it has no `package.toml`, with `vex run`.
+- A **Debug** button, and F5, which debug the file with [`vex dap`](/docs/tools/debugging#in-an-editor-vex-dap): breakpoints by `.vx` line, stepping, and variables shown as Vex values.
 - Tasks for `vex build`, `vex run` and `vex test` (**Terminal > Run Task**), with compiler errors in the Problems view.
 - A test explorer that lists the `test "name" { }` blocks of the workspace and runs a file's tests, or a single test, with `vex test`.
 - Snippets for `fn`, `struct`, `enum`, `interface`, `match`, `test`, `async fn`, `if let`, `guard`, `extern fn`, `extern struct` and more.
@@ -63,7 +64,7 @@ A task runs `vex build`, `vex run` or `vex test` on a file or folder, the worksp
 }
 ```
 
-The extension also has a **Debug** button and a `vex` launch configuration, which start `vex dap`, the debug adapter. That command isn't in `vex` yet, so debug from a terminal with lldb or gdb for now; see [Debugging](/docs/tools/debugging).
+The **Debug** button needs no `launch.json`. To pass arguments or pick another program, add a `vex` launch configuration; [Debugging](/docs/tools/debugging#launch-arguments) lists its arguments. Debugging needs lldb with Python, which Xcode's Command Line Tools include on macOS.
 
 ## What the language server does
 
@@ -114,7 +115,7 @@ Point the editor at the command `vex lsp` for files ending in `.vx`. `vex` must 
   </Tab>
 </Tabs>
 
-Any other editor with a Language Server Protocol client works the same way: run `vex lsp` for `.vx` files.
+Any other editor with a Language Server Protocol client works the same way: run `vex lsp` for `.vx` files. For debugging, point a Debug Adapter Protocol client, such as Neovim's nvim-dap, at `vex dap`; see [Debugging](/docs/tools/debugging#in-an-editor-vex-dap).
 
 <Callout type="info" title="JetBrains">
 A JetBrains plugin for IntelliJ IDEA, Android Studio and CLion is on the [roadmap](/roadmap).
