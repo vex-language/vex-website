@@ -1,0 +1,165 @@
+---
+title: vex:rp2040
+description: API reference for vex:rp2040, the pins, awaited edge interrupts with debouncing, timer alarms in microseconds and atomic register aliases of the RP2040 in a Raspberry Pi Pico, in experimental microcontroller builds.
+---
+
+<Callout type="warn" title="Experimental">
+`vex:rp2040` builds only with `vex build --target rp2040`, which is an [experiment](/docs/tools/microcontrollers). It has run in Renode's RP2040 models, not yet on a real Pico.
+</Callout>
+
+`vex:rp2040` drives the RP2040, the chip of the Raspberry Pi Pico: its pins, the edges of input pins, its timer alarms and its atomic register aliases. Waiting for a pin's edge or an alarm is an async call: the interrupt records it and wakes the event loop, and the waiting task carries on, while the core sleeps if nothing else runs. The module is written in Vex on [`vex:mmio`](/docs/stdlib/mmio).
+
+```vex title="button.vx"
+import "vex:rp2040"
+
+async fn main() {
+    let led = rp2040.outputPin(25)                         // the Pico's LED
+    let button = rp2040.inputPin(15, pull: .up)            // a button to ground
+    for await _ in button.edges(.falling, debounceMs: 20) {
+        led.toggle()
+        println("pressed")                                 // to UART0, GP0 at 115200 baud
+    }
+}
+```
+
+Copy it to a Pico with [`vex flash button.vx --monitor`](/docs/tools/microcontrollers#flashing-a-board), which also shows what it prints.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `rp2040.outputPin(n)` | Makes GPIO `n`, 0 to 29, an output, starting low |
+| `rp2040.inputPin(n, pull: .none)` | Makes GPIO `n` an input, with a pull resistor or none |
+| `pin.read()`, `pin.write(high)`, `pin.toggle()` | The pin's level; driving and flipping an output |
+| `await pin.waitForEdge(.both, debounceMs: 0)` | The next `Edge` of an input, from the pin's interrupt |
+| `pin.edges(.both, debounceMs: 0)` | A `Stream<Edge>` of them |
+| `rp2040.Alarm(number:)`, `await alarm.sleep(micros:)` | Timer alarms 1 to 3, which wake a task after a number of microseconds |
+| `rp2040.micros()` | The microseconds since the chip started |
+| `reg.atomicSetBits(mask)`, `atomicClearBits(mask)`, `atomicToggleBits(mask)` | One store to a register's set, clear or xor alias |
+| `rp2040.pinInterrupt` | 13, the interrupt of the pins, IO_IRQ_BANK0 |
+
+## Pins
+
+```vex
+pub enum Pull: int { none = 0, down = 4, up = 8 }
+
+pub extension type Pin(number: int) {
+    pub fn read() -> bool
+    pub fn write(high: bool)
+    pub fn toggle()
+    pub async fn waitForEdge(edge: Edge = .both, debounceMs: int = 0) -> Edge
+    pub async fn edges(edge: Edge = .both, debounceMs: int = 0) -> Stream<Edge>
+}
+
+pub fn outputPin(number: int) -> Pin
+pub fn inputPin(number: int, pull: Pull = .none) -> Pin
+```
+
+- `outputPin` and `inputPin` are named as in [`vex:gpio`](/docs/stdlib/gpio), and give the pin to the processor's SIO block, with its input enabled, 4 mA drive and the Schmitt trigger on.
+- `pull` turns on the pin's resistor: `.up` to 3.3 V, as a button to ground needs, `.down` to ground, or `.none`, leaving the pin floating unless something drives it.
+- `read` gives the pin's level, which for an output is what drives it. `write(true)` drives an output high, and `toggle` flips it, each with one store to SIO's set, clear or xor register.
+- Pin 25 is the Pico's LED. A number outside 0 to 29 stops the program with `the RP2040 has pins 0 to 29, not 30`.
+- Unlike `vex:gpio`, nothing here throws: the pins are the chip's own, so there is nothing to open or close.
+
+## Edges
+
+```vex
+pub enum Edge: int { falling = 1, rising, both }
+```
+
+`await pin.waitForEdge(.falling)` waits for the pin's next falling edge while other tasks run, and returns which edge it was: `.falling` or `.rising`, never `.both`, which is only asked for. `pin.edges(...)` gives the same edges as a [stream](/docs/concurrency/async#streams), for `for await`.
+
+- The board's interrupt handler keeps each pin's edges until code takes them, so an edge that came since the last wait counts, even when no task was waiting. Two edges that came before the task ran are reported as the later one.
+- With `debounceMs`, the pin must keep its new level for that long, as a button's contacts bounce for a few milliseconds: edges in that time are dropped, and an edge whose level didn't last isn't reported.
+- The first wait on a pin turns on its edge interrupts and forgets edges that came before.
+
+Several pins can be watched at once, each in its own task:
+
+```vex
+import "vex:rp2040"
+
+/// Prints the first [n] presses of the button on [pin].
+async fn presses(pin: int, n: int) {
+    let button = rp2040.inputPin(pin, pull: .up)
+    var count = 0
+    for await _ in button.edges(.falling, debounceMs: 20) {
+        count += 1
+        println("GP{pin} press {count}")
+        if count == n {
+            break
+        }
+    }
+}
+
+async fn main() {
+    await all([presses(14, 3), presses(15, 3)])
+}
+```
+
+## Alarms
+
+```vex
+pub extension type Alarm(number: int) {
+    pub async fn sleep(micros: int)
+}
+
+pub fn micros() -> int
+```
+
+`await rp2040.Alarm(number: 1).sleep(micros: 1500)` waits 1.5 ms while other tasks run, more precisely than [`time.sleep`](/docs/stdlib/time), which counts milliseconds. Each of alarms 1 to 3 has its own interrupt, TIMER_IRQ_1 to TIMER_IRQ_3, so three tasks can each sleep on one at the same time. Alarm 0 wakes the event loop, so `Alarm(number: 0)` stops the program, as does a number above 3.
+
+`rp2040.micros()` reads the chip's 64-bit timer, the microseconds since it started:
+
+```vex
+import "vex:rp2040"
+
+async fn main() {
+    let start = rp2040.micros()
+    await rp2040.Alarm(number: 1).sleep(micros: 1500)
+    println("slept {rp2040.micros() - start} us")
+}
+```
+
+## Atomic register aliases
+
+```vex
+pub extension mmio.Register {
+    pub fn atomicSetBits(mask: int)
+    pub fn atomicClearBits(mask: int)
+    pub fn atomicToggleBits(mask: int)
+}
+```
+
+Each peripheral register of the RP2040 has aliases that set, clear or flip the bits written to them. Importing `vex:rp2040` adds them to every [`mmio.Register`](/docs/stdlib/mmio#registers), as the Pico SDK's `hw_set_bits`, `hw_clear_bits` and `hw_xor_bits`. Unlike `setBits`, which reads and writes, each is one store that the hardware applies, so the other core or DMA can't interleave:
+
+```vex
+import "vex:mmio"
+import "vex:rp2040"
+
+fn main() {
+    let inte = mmio.Register(address: 0x4005_4038)         // the timer's INTE
+    inte.atomicSetBits(0b100)
+    inte.atomicClearBits(0b100)
+}
+```
+
+SIO registers, from `0xd000_0000`, have no aliases; they have their own set, clear and xor registers, which `Pin` uses.
+
+## On other systems
+
+`vex:rp2040` builds only for `--target rp2040`. `vex check` and the editor work on programs that import it anywhere, but building one for a computer stops:
+
+```text
+vex: vex:rp2040 and vex:mmio can only be used on a microcontroller, with no operating system; build with --target rp2040, or --target mps2-an385 for QEMU, instead of for macos-arm64
+```
+
+and building it for the QEMU board, which has `vex:mmio` but not the RP2040's registers, stops with `vex: vex:rp2040 drives the RP2040's own registers, so it can't be used on the MPS2 AN385 under QEMU`.
+
+The chip's ADC, PWM and UART input aren't in the module yet. Until they are, the board's C functions reach the temperature sensor; see [Board functions](/docs/tools/microcontrollers#board-functions).
+
+## See also
+
+- [Microcontrollers](/docs/tools/microcontrollers)
+- [vex:mmio](/docs/stdlib/mmio)
+- [vex:gpio](/docs/stdlib/gpio), for the pins of Linux boards
+- [Async and streams](/docs/concurrency/async)

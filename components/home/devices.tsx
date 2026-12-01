@@ -20,7 +20,7 @@ const steps: StatusItem[] = [
     title: 'Microcontrollers',
     detail: (
       <>
-        The whole runtime on a Raspberry Pi Pico&apos;s RP2040 with no operating system, in about 30 KB of flash.{' '}
+        The whole runtime on a Raspberry Pi Pico&apos;s RP2040 with no operating system, in about 30 KB of flash, so far tried in emulators only.{' '}
         <Link href="/docs/tools/microcontrollers" className="text-ocean underline-offset-4 hover:underline dark:text-blue-400">
           Try it
         </Link>
@@ -28,7 +28,18 @@ const steps: StatusItem[] = [
     ),
     status: 'Experimental',
   },
-  { title: 'Flash and drive the chip', detail: 'Copy a program to the board from vex, a serial monitor, and registers and interrupts from Vex', status: 'Planned' },
+  {
+    title: 'Flash and drive the chip',
+    detail: (
+      <>
+        vex flash copies a program to the board over USB and vex monitor shows its console; registers, pins and interrupts are awaited from Vex.{' '}
+        <Link href="/docs/stdlib/rp2040" className="text-ocean underline-offset-4 hover:underline dark:text-blue-400">
+          vex:rp2040
+        </Link>
+      </>
+    ),
+    status: 'Experimental',
+  },
 ];
 
 const sample = `import "vex:gpio"
@@ -52,7 +63,7 @@ export function Devices() {
     <Section
       eyebrow="Devices and IoT"
       title="From the phone to the sensor"
-      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks, and an experimental build runs it on the Pico's microcontroller."
+      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks, and an experimental build runs it on the Pico's microcontroller, flashed from vex, with its pins and interrupts."
       action={{ label: 'See Phase 9 on the roadmap', href: '/roadmap#phase-9' }}
     >
       <Reveal className="mb-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
