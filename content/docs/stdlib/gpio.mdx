@@ -1,0 +1,172 @@
+---
+title: vex:gpio
+description: API reference for vex:gpio, which drives the pins of Linux boards such as the Raspberry Pi through the kernel's GPIO character device, with inputs, outputs, edge events as a stream, and hardware PWM.
+---
+
+`vex:gpio` reaches the pins of Linux boards such as the Raspberry Pi through the kernel's GPIO character device, `/dev/gpiochipN`. It needs no library, and no root once the user is in the `gpio` group. A pin is a line of a chip, requested as an input or an output. Inputs report their changes as a [stream](/docs/concurrency/async#streams), so a program waits for a button without polling, while its other tasks run.
+
+```vex title="button.vx"
+import "vex:gpio"
+
+async fn main() throws {
+    let led = try gpio.outputPin(17)                       // line 17 of /dev/gpiochip0
+    let button = try gpio.inputPin(27, bias: .pullUp, activeLow: true)
+
+    for await press in try button.edges(.rising, debounceMs: 10) {
+        try led.toggle()
+        println("pressed at {press.timestamp} ns")
+    }
+}
+```
+
+Build it for the board with `vex build --target linux-arm64`, or build, copy and run it in one step with [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board).
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `gpio.inputPin(line, bias: .asIs, activeLow: false, chip: 0)` | Requests a line of chip `chip` as an input, opening and closing the chip around the request |
+| `gpio.outputPin(line, initial: false, drive: .pushPull, activeLow: false, chip: 0)` | Requests a line as an output starting at `initial` |
+| `gpio.Chip.open(number: 0)`, `gpio.Chip.openPath(path)` | Opens `/dev/gpiochipN` or another chip |
+| `chip.inputPin(...)`, `chip.outputPin(...)` | The same requests on an open chip, with a `consumer` label shown to other programs (default `"vex"`) |
+| `pin.read()`, `pin.write(value)`, `pin.toggle()` | The pin's value as a `bool`; setting and flipping an output |
+| `pin.edges(edge: .both, debounceMs: 0)` | A `Stream<EdgeEvent>` of the input's changes |
+| `pin.close()`, `chip.close()` | Give the line or chip back |
+| `gpio.Pwm.open(chip: 0, channel: 0)` | A hardware PWM channel of `/sys/class/pwm/pwmchipN` |
+
+## Chips
+
+```vex
+pub struct Chip {
+    pub let path: string
+    pub let name: string
+    pub let label: string
+    pub let lineCount: int
+
+    pub static fn open(number: int = 0) throws -> Chip
+    pub static fn openPath(path: string) throws -> Chip
+    pub fn lineName(line: int) throws -> string
+    pub fn find(name: string) throws -> int?
+    pub fn inputPin(line: int, bias: Bias = .asIs, activeLow: bool = false, consumer: string = "vex") throws -> Pin
+    pub fn outputPin(line: int, initial: bool = false, drive: Drive = .pushPull, activeLow: bool = false, consumer: string = "vex") throws -> Pin
+    pub fn close()
+}
+```
+
+`gpio.Chip.open(number:)` opens `/dev/gpiochipN`, and `openPath` any other chip device. `path`, `name`, `label` and `lineCount` describe it. `lineName(line)` gives the board's name for a line, such as `GPIO17`, and `find(name)` the line of a name, or `nil` when no line has it. `gpio.inputPin` and `gpio.outputPin` open chip 0 (or the one `chip:` names), request the line and close the chip again, which is all most programs need.
+
+## Pins
+
+```vex
+pub enum Bias: int { asIs = 0, disabled, pullUp, pullDown }
+pub enum Drive: int { pushPull = 0, openDrain, openSource }
+
+pub struct Pin {
+    pub let line: int
+    pub let isOutput: bool
+
+    pub fn read() throws -> bool
+    pub fn write(value: bool) throws
+    pub fn toggle() throws
+    pub fn edges(edge: Edge = .both, debounceMs: int = 0) throws -> Stream<EdgeEvent>
+    pub fn close()
+}
+```
+
+- `bias` turns on the board's pull-up or pull-down resistor for an input, or leaves it as it is.
+- `drive` chooses how an output drives the line: push-pull, or open drain or open source for shared lines.
+- With `activeLow`, `true` means a low level, both for reading and writing, which suits buttons wired to ground and LEDs wired to the supply.
+- `inputPin` and `outputPin` are named so because `input` is the built-in that reads a line of text.
+
+## Edge events
+
+```vex
+pub enum Edge: int { rising = 1, falling, both }
+
+pub struct EdgeEvent {
+    pub let edge: Edge
+    pub let line: int
+    pub let timestamp: int
+    pub let sequence: int
+}
+```
+
+`pin.edges` gives a stream of the input's changes, read with `for await`. Each event has its `edge`, its `line`, a `timestamp` in nanoseconds of the monotonic clock, and a `sequence` number.
+
+- `debounceMs` asks the kernel to drop changes shorter than that, in the chip's hardware when it can and otherwise in the kernel.
+- Changes that came while the program was busy are kept by the kernel, 16 at a time per read; a gap in `sequence` shows that some were lost.
+- Leaving a `for await` loop over `edges` stops watching, and closing the pin ends its stream. Calling `edges` again sets the line up anew, possibly for other edges.
+
+## PWM
+
+```vex
+pub enum Polarity: string { normal = "normal", inversed = "inversed" }
+
+pub struct Pwm {
+    pub let chip: int
+    pub let channel: int
+
+    pub static fn open(chip: int = 0, channel: int = 0) throws -> Pwm
+    pub fn setFrequency(hz: float) throws
+    pub fn setPeriod(ns: int) throws
+    pub fn period() throws -> int
+    pub fn setDuty(fraction: float) throws
+    pub fn setDutyCycle(ns: int) throws
+    pub fn dutyCycle() throws -> int
+    pub fn setPolarity(polarity: Polarity) throws
+    pub fn enable() throws
+    pub fn disable() throws
+    pub fn isEnabled() throws -> bool
+    pub fn close() throws
+}
+```
+
+`gpio.Pwm.open` opens a hardware PWM channel of `/sys/class/pwm/pwmchipN`, exporting it when needed. The frequency or period sets the length of the wave, and the duty, as a fraction or in nanoseconds, the part of it at the active level. `close()` unexports the channel.
+
+```vex
+import "vex:gpio"
+
+fn main() throws {
+    let fan = try gpio.Pwm.open(chip: 0, channel: 0)
+    try fan.setFrequency(25000.0)
+    try fan.setDuty(0.4)
+    try fan.enable()
+}
+```
+
+## Errors
+
+Every call that touches the device throws an `Error` naming the line or channel and the reason, with a hint for the usual ones:
+
+- `Permission denied (add the user to the gpio group, or run as root)`
+- `Device or resource busy (another program or driver holds the line)`
+
+## On other systems
+
+On macOS and Windows, programs that import `vex:gpio` build and run, and each open throws `GPIO needs Linux` (`PWM needs Linux` for PWM), so code for a board can be checked and tested on a laptop:
+
+```vex title="blink.vx"
+import "vex:gpio"
+
+fn blink() throws {
+    let led = try gpio.outputPin(17)
+    try led.toggle()
+    led.close()
+}
+
+fn main() {
+    try blink() catch e {
+        println("no pins: {e.message}")
+    }
+}
+```
+
+On a Mac this prints `no pins: can't open /dev/gpiochip0: GPIO needs Linux`. Test whether the program runs on a board with `os.target == .linux`.
+
+The kernel's `gpio-sim` module makes simulated chips for tests on Linux; `tools/devsim.sh` in the [vex-lang repository](https://github.com/vex-language/vex-lang) sets one up.
+
+## See also
+
+- [Cross builds](/docs/tools/cross-builds)
+- [Async and await](/docs/concurrency/async)
+- [vex:os](/docs/stdlib/os)
