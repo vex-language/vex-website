@@ -1,0 +1,58 @@
+name: Install scripts
+
+on:
+  pull_request:
+    paths: ['public/install.sh', 'public/install.ps1', '.github/workflows/install.yml']
+  push:
+    branches: [main]
+    paths: ['public/install.sh', 'public/install.ps1', '.github/workflows/install.yml']
+  workflow_dispatch:
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install
+        run: sh public/install.sh
+      - name: Install again over the first
+        run: VEX_VERSION=0.2.0 sh public/install.sh
+      - name: Run hello world
+        run: |
+          export PATH="$HOME/sdk/vex-sdk/bin:$PATH"
+          vex version
+          printf 'fn main() {\n    println("Hello, world!")\n}\n' > hello.vx
+          test "$(vex run hello.vx)" = "Hello, world!"
+          vex build hello.vx
+          test "$(./hello)" = "Hello, world!"
+      - name: PATH line is written once
+        run: test "$(cat ~/.bashrc ~/.bash_profile ~/.zshrc ~/.profile 2>/dev/null | grep -c 'sdk/vex-sdk/bin')" = 1
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [pwsh, powershell]
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install and run hello world
+        run: |
+          Get-Content public/install.ps1 -Raw | Invoke-Expression
+          Get-Content public/install.ps1 -Raw | Invoke-Expression
+          vex version
+          Set-Content hello.vx "fn main() {`n    println(`"Hello, world!`")`n}"
+          $out = vex run hello.vx
+          if ($out -ne 'Hello, world!') { throw "unexpected output: $out" }
+          vex build hello.vx
+          $out = .\hello.exe
+          if ($out -ne 'Hello, world!') { throw "unexpected output: $out" }
+          $entries = @([Environment]::GetEnvironmentVariable('Path', 'User').Split(';') | Where-Object { $_ -like '*\sdk\vex-sdk\bin' })
+          if ($entries.Count -ne 1) { throw "vex is on the user PATH $($entries.Count) times" }
