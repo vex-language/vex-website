@@ -949,7 +949,7 @@
           {
             "id": "V-511",
             "text": "JetBrains plugin for IntelliJ IDEA, Android Studio, CLion and the other JetBrains IDEs: highlighting, live templates, the language server, run configurations, the debugger and a test runner",
-            "status": "todo",
+            "status": "done",
             "size": "XL"
           },
           {
@@ -998,7 +998,7 @@
           {
             "id": "V-802",
             "text": "SDK archive for Linux arm64, tested on a Raspberry Pi in CI",
-            "status": "todo",
+            "status": "done",
             "size": "S"
           },
           {
@@ -1010,13 +1010,13 @@
           {
             "id": "V-804",
             "text": "I²C, SPI and serial ports in the standard library or first-party packages",
-            "status": "todo",
+            "status": "done",
             "size": "M"
           },
           {
             "id": "V-805",
-            "text": "MQTT client package with TLS, reconnects and a stream of messages; needs TCP sockets and TLS first",
-            "status": "todo",
+            "text": "MQTT client package with TLS, reconnects and a stream of messages; needs TCP sockets and TLS first (V-608)",
+            "status": "done",
             "size": "M"
           },
           {
