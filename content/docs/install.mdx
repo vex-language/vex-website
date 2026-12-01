@@ -20,7 +20,8 @@ SDK archives are published on the [GitHub Releases](https://github.com/vex-langu
 | System | Archive | What it holds |
 |---|---|---|
 | Windows (x64) | `vex-sdk-<version>-windows-x64.zip` | `vex.exe` and [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw): clang, lld and the Windows headers and libraries. No Visual Studio is needed |
-| Linux (x64) | `vex-sdk-<version>-linux-x64.tar.xz` | `vex`, clang and lld, a [musl](https://musl.libc.org) sysroot and a static OpenSSL libcrypto. Programs are static executables that run on any x86-64 Linux |
+| Linux (x64) | `vex-sdk-<version>-linux-x64.tar.xz` | `vex`, clang and lld, a [musl](https://musl.libc.org) sysroot and a static OpenSSL libcrypto. Programs are static executables that run on any x86-64 Linux. It also holds the arm64 sysroot, so it builds for `linux-arm64` too |
+| Linux (arm64) | `vex-sdk-<version>-linux-arm64.tar.xz` | The same for 64-bit ARM, such as a Raspberry Pi 4 or 5 or an arm64 server, with the x64 sysroot for building `linux-x64` programs |
 | macOS (Apple silicon) | `vex-sdk-<version>-macos-arm64.tar.xz` | `vex`; programs are built with Apple's Command Line Tools |
 | macOS (Intel) | `vex-sdk-<version>-macos-x64.tar.xz` | The same, for Intel Macs |
 
@@ -78,12 +79,12 @@ A package manager downloads the SDK, puts `vex` on your `PATH` and upgrades it l
   <Tab value="Linux">
     ```sh
     mkdir -p ~/sdk
-    tar -xJf ~/Downloads/vex-sdk-*-linux-x64.tar.xz -C ~/sdk
+    tar -xJf ~/Downloads/vex-sdk-*-linux-*.tar.xz -C ~/sdk
     echo 'export PATH="$HOME/sdk/vex-sdk/bin:$PATH"' >> ~/.bashrc
     source ~/.bashrc
     ```
 
-    The bundled clang needs glibc 2.35 or newer on the machine that builds programs: Ubuntu 22.04, Debian 12, Fedora 36 or newer. The programs it builds run on any x86-64 Linux.
+    The bundled clang needs glibc 2.35 or newer on the machine that builds programs: Ubuntu 22.04, Debian 12, Fedora 36 or newer. The programs it builds run on any Linux for the same processor.
   </Tab>
   <Tab value="Windows">
     Unzip the archive, for example to `C:\sdk`, so that `C:\sdk\vex-sdk\bin\vex.exe` exists. Then add that `bin` folder to your user `PATH` in PowerShell:
