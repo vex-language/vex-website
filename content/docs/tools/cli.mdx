@@ -20,12 +20,14 @@ vex <command> [arguments]
 | [`vex emit-c [file or folder]`](#vex-emit-c) | Print the generated C code |
 | [`vex check [file or folder]`](#vex-check) | Check a program for errors without building it |
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
+| [`vex bind c <header> [flags]`](#vex-bind-c) | Write Vex declarations for a C header |
 | [`vex get [flags] [repo[@version]]...`](#vex-get) | Add dependencies and lock their versions |
 | [`vex repl`](#vex-repl) | Type lines of Vex and see their results |
 | [`vex fmt [--check] [paths \| -]`](#vex-fmt) | Format source files |
 | [`vex doc [path] [name]`](#vex-doc) | Show or write the API documentation |
 | [`vex doctor [-v]`](#vex-doctor) | Check the tools Vex builds with |
 | [`vex lsp`](#vex-lsp) | Run the language server for editors |
+| [`vex dap`](#vex-dap) | Run the debug adapter for editors |
 | [`vex ast <file>`](#vex-ast) | Print the syntax tree of one source file |
 | [`vex tokens <file>`](#vex-tokens) | Print the tokens of one source file |
 | [`vex version`](#vex-version) | Print the Vex version |
@@ -371,6 +373,30 @@ In PowerShell the redirect goes through `cmd`, since Windows PowerShell's `>` wr
 
 [Generated C](/docs/tools/generated-c) explains how each Vex construct appears in it.
 
+## vex bind c
+
+```text
+vex bind c <header> [--prefix p] [-o out] [-I dir] [-D name[=value]]
+```
+
+Writes Vex declarations for a C header, read from the syntax tree clang prints, so a C library can be called without writing its `extern` declarations by hand: functions, opaque and by-value structs, unions, enums, `#define` constants, pointers and callbacks.
+
+| Flag | Effect |
+|---|---|
+| `--prefix p` | Bind the C names starting with `p`; repeat it or separate prefixes with commas (default: what the header itself declares, not the headers it includes) |
+| `-o file` | Where to write the declarations (default: print them) |
+| `-I dir`, `-D name` | C compiler flags for reading the header |
+
+```sh
+vex bind c native/geom.h --prefix geom_,GEOM_ -o geom.vx
+```
+
+```text title="Output"
+wrote geom.vx: 12 declarations, 2 C names not bound
+```
+
+What can't be bound is listed in a comment at the end of the file. A `bind` entry in the `[c]` section of `package.toml` writes the file again on build when the header changes. The C compiler must be clang. [Generating declarations](/docs/projects/c-interop#generating-declarations-vex-bind-c) shows how each C construct maps.
+
 ## vex get
 
 ```text
@@ -502,6 +528,16 @@ Runs the Vex language server, which an editor starts and talks to over standard 
 
 A file inside a folder with a `package.toml` is checked with its whole project; any other file is checked on its own. [Editor setup](/docs/tools/editors) shows how to point Neovim, Helix and other editors at it.
 
+## vex dap
+
+```text
+vex dap
+```
+
+Runs the Vex debug adapter, which an editor starts and talks to over standard input and output with the Debug Adapter Protocol. It builds the program with `--debug` and runs it under lldb: breakpoints are set by `.vx` line, stepping goes from statement to statement, call stacks show Vex function names and lines, and variables show Vex values, such as `[1, 2, 3]` or `Point(x: 1, y: 2)`, with the fields of structs and the elements of lists below them. Evaluating takes a variable, its fields and list elements, as in `cart.items[0].price`.
+
+It needs lldb with Python, such as that of Xcode's Command Line Tools on macOS or the `lldb` package on Linux; `VEX_LLDB` names another one. Pausing a running program isn't supported on Windows. [Debugging](/docs/tools/debugging#in-an-editor-vex-dap) shows the launch arguments and how to set it up in VS Code and Neovim.
+
 ## vex ast
 
 ```text
@@ -600,12 +636,14 @@ Commands:
   emit-c [file or folder] Print the generated C code
   check [file or folder] Check a program for errors
   test [file or folder] [flags] Run the program's tests
+  bind c <header> [flags] Write Vex declarations for a C header
   get [flags] [repo[@version]]... Add dependencies and lock their versions
   repl                   Type lines of Vex and see their results
   fmt [--check] [paths | -] Format source files
   doc [path] [name]      Show or write the API documentation
   doctor [-v]            Check the tools Vex builds with
   lsp                    Run the language server for editors
+  dap                    Run the debug adapter for editors
   ast <file>             Print the syntax tree of a source file
   tokens <file>          Print the tokens of a source file
   version                Print the Vex version
@@ -852,6 +890,7 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 | Variable | Effect |
 |---|---|
 | `CC` | The C compiler to use, which may be a full path with spaces or include arguments, such as `CC="clang -v"`. When unset, `vex` uses the clang of the [Vex SDK](/docs/install), in `toolchain/bin` next to the folder of the real `vex` binary, then the first of `clang`, `cc` and `gcc` found on the `PATH`. `vex doctor -v` shows which one was chosen. |
+| `VEX_LLDB` | The lldb that `vex dap` runs (default: `lldb` on the `PATH`). It needs Python support. |
 | `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `~/.vex/pkg`). |
 | `VEX_CFLAGS` | Extra flags for the C compiler, split at spaces and added after the default and build-mode flags, so they can override them, for example `VEX_CFLAGS="-march=native"`. |
 | `VEX_SYSROOT_LINUX_ARM64`, `VEX_SYSROOT_LINUX_ARMV7`, `VEX_SYSROOT_LINUX_X64` | The sysroot for a [cross build](/docs/tools/cross-builds#linux-targets) to that Linux target when `--sysroot` isn't given. |
