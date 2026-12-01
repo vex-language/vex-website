@@ -1,0 +1,356 @@
+---
+title: vex:http
+description: API reference for vex:http, an HTTP/1.1 client over TCP and TLS, with one-off requests, a Client that keeps connections open, JSON and Codable bodies, redirects, timeouts, streamed downloads, URLs and the HttpError enum.
+---
+
+`vex:http` is an HTTP/1.1 client built on [`vex:net`](/docs/stdlib/net), for calling web APIs and downloading files. Responses come back whatever their status, as in Dart's `http` package and Go's `net/http`; only failing to get one throws an [`http.HttpError`](#errors).
+
+```vex
+import "vex:http"
+
+async fn main() throws {
+    let r = try await http.get("https://api.example.com/todos/1")
+    println(r.status, r.headers["content-type"] ?? "", r.text())
+}
+```
+
+The program below runs a small HTTP server on loopback with [`net.listen`](/docs/stdlib/net#tcp), then calls it: a GET decoded into a Codable struct, a POST with a JSON body, a 404, and three requests through one `Client` that share a connection.
+
+```vex title="api.vx"
+import "vex:http"
+import "vex:json"
+import "vex:net"
+
+struct Todo: Codable {
+    id: int
+    title: string
+}
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)
+    serve(listener)
+    let base = "http://127.0.0.1:{listener.address.port}"
+
+    let r = try await http.get("{base}/todos/1")
+    println(r.status, r.headers["content-type"] ?? "", r.text())
+    let todo: Todo = try r.decode()
+    println(todo.title)
+
+    let created = try await http.post("{base}/todos", body: json.encode(Todo(id: 2, title: "write docs")),
+        headers: ["Content-Type": "application/json"])
+    println(created.status, created.reason, created.text())
+
+    let missing = try await http.get("{base}/nothing")
+    println(missing.status, missing.isSuccess)          // a 404 is a response, not an error
+
+    let api = http.Client(timeoutMs: 5000, headers: ["Accept": "application/json"])
+    defer { api.close() }
+    for _ in 1..=3 {
+        let t = try await api.get("{base}/todos/1")
+        println(t.status, api.idleConnections)          // one connection, kept open
+    }
+    listener.close()
+}
+
+/// Answers the requests of each connection: a small server for the example.
+async fn serve(listener: net.Listener) {
+    for await client in listener.connections() {
+        answer(client)
+    }
+}
+
+async fn answer(client: net.Socket) {
+    try await respond(client) catch {}
+    client.close()
+}
+
+async fn respond(client: net.Socket) throws {
+    while let line = try await client.readLine() {
+        let parts = line.split(" ")                       // GET /todos/1 HTTP/1.1
+        var length = 0
+        while let header = try await client.readLine() {
+            if header.isEmpty {
+                break
+            }
+            if header.lower().startsWith("content-length:") {
+                length = int(header.substring(15, header.len).trim())
+            }
+        }
+        let body = if length > 0 { try await client.readExactly(length) } else { Bytes() }
+        let (status, text) = match (parts[0], parts[1]) {
+            ("GET", "/todos/1") => ("200 OK", json.encode(Todo(id: 1, title: "buy milk")))
+            ("POST", "/todos") => ("201 Created", body.decodeUtf8() ?? "")
+            _ => ("404 Not Found", "")
+        }
+        try await client.writeString("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {text.toBytes().len}\r\n\r\n{text}")
+    }
+}
+```
+
+```text title="Output"
+200 application/json {"id":1,"title":"buy milk"}
+buy milk
+201 Created {"id":2,"title":"write docs"}
+404 false
+200 1
+200 1
+200 1
+```
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `await http.get(url, headers: [:])`, `http.head`, `http.delete` | Sends one request with a new client and gives the `Response` with its whole body |
+| `await http.post(url, body: nil, bytes: nil, headers: [:])`, `http.put`, `http.patch` | The same with a body: text in `body`, or binary in `bytes` |
+| `http.Client(timeoutMs: 30000, followRedirects: true, maxRedirects: 5, headers: [:], caFile: nil, verifyCertificate: true)` | A client that keeps connections open between requests |
+| `await c.send(request)`, `c.get(...)`, `c.post(...)` and the rest | Sends a request and gives the `Response` with its whole body, following redirects |
+| `await c.stream(request)` | Gives a `StreamedResponse` once the header has come, with the body still to read |
+| `c.close()`, `c.idleConnections` | Closes the idle connections; how many are open now |
+| `http.Request(method: "GET", url:, headers: [:], body: Bytes())` | A request for `send` and `stream` |
+| `http.Url.parse(text)`, `u.resolve(reference)` | A URL's parts; the URL a relative reference names |
+| `http.encodeComponent(s)`, `http.decodeComponent(s)`, `http.encodeQuery(map)` | Percent-encoding for paths and queries |
+
+## Requests
+
+```vex
+pub async fn get(url: string, headers: [string: string] = [:]) throws(HttpError) -> Response
+pub async fn head(url: string, headers: [string: string] = [:]) throws(HttpError) -> Response
+pub async fn post(url: string, body: string? = nil, bytes: Bytes? = nil, headers: [string: string] = [:]) throws(HttpError) -> Response
+pub async fn put(url: string, body: string? = nil, bytes: Bytes? = nil, headers: [string: string] = [:]) throws(HttpError) -> Response
+pub async fn patch(url: string, body: string? = nil, bytes: Bytes? = nil, headers: [string: string] = [:]) throws(HttpError) -> Response
+pub async fn delete(url: string, headers: [string: string] = [:]) throws(HttpError) -> Response
+
+pub struct Request {
+    pub let method: string = "GET"
+    pub let url: string
+    pub let headers: [string: string] = [:]
+    pub let body = Bytes()
+}
+```
+
+- Each of these functions sends one request with a new client, which closes its connection afterwards. Use a [`Client`](#clients) for several requests to the same server.
+- A text `body` is sent as UTF-8 with `Content-Type: text/plain; charset=utf-8` unless `headers` sets one. Binary data goes in `bytes`.
+- The client sends `Host`, `User-Agent: vex-http/1` and `Content-Length`. A request's own `Host` and `User-Agent` replace those, and setting `Transfer-Encoding` throws `invalidRequest`. Request bodies are sent whole.
+
+## Responses
+
+```vex
+pub struct Response {
+    pub let status: int
+    pub let reason: string = ""
+    pub let headers = Headers()
+    pub let body = Bytes()
+    pub let url: string = ""
+    pub get isSuccess -> bool
+
+    pub fn text() -> string
+    pub fn json() throws(JsonError) -> Json
+    pub fn decode<T: Codable>() throws(JsonError) -> T
+}
+```
+
+- `status` and `reason` are the status code and phrase, such as `404` and `Not Found`. `isSuccess` is true for 200 to 299. `url` is the URL the response came from, after redirects.
+- `text()` gives the body as UTF-8, with bytes that aren't UTF-8 shown as U+FFFD. `json()` reads it as a [`json.Json`](/docs/stdlib/json) of any shape, and `decode<T>()` into a [Codable](/docs/stdlib/json#codable) type, throwing `JsonError` when it doesn't fit.
+- A body ends by its `Content-Length`, by chunked transfer encoding, or when the server closes the connection. HEAD requests and 204 and 304 responses have none, and interim 1xx responses are skipped.
+
+### Headers
+
+```vex
+pub struct Headers {
+    pub get len -> int
+    pub get isEmpty -> bool
+    pub get entries -> [(string, string)]
+    pub operator [](name: string) -> string?
+    pub fn all(name: string) -> [string]
+    pub fn contains(name: string) -> bool
+    pub fn add(name: string, value: string)
+}
+```
+
+Header names are matched ignoring case, so `r.headers["content-type"]` finds `Content-Type`. `h[name]` gives the value, with repeated fields joined by `, `, or `nil`. `all(name)` keeps each value apart, as `Set-Cookie` needs. `entries` gives the fields as `(name, value)` in the order they came.
+
+## Clients
+
+```vex
+pub struct Client {
+    pub let timeoutMs: int = 30000
+    pub let followRedirects: bool = true
+    pub let maxRedirects: int = 5
+    pub let headers: [string: string] = [:]
+    pub let caFile: string? = nil
+    pub let verifyCertificate: bool = true
+
+    pub async fn send(request: Request) throws(HttpError) -> Response
+    pub async fn stream(request: Request) throws(HttpError) -> StreamedResponse
+    // get, head, post, put, patch and delete, as the functions above
+    pub fn close()
+    pub get idleConnections -> int
+}
+```
+
+- **Connections.** A client keeps up to 4 idle connections for each scheme, host and port until `close()`, and doesn't reuse one that has been idle for more than a minute. Requests sent at once from several tasks each get a connection of their own.
+- A kept connection is checked before it is used. When the server closed it first, a GET, HEAD, PUT, DELETE or OPTIONS request is sent again on a new connection; a POST isn't, since the server might have acted on it. Responses that say `Connection: close`, HTTP/1.0 responses and bodies that end when the connection does aren't kept.
+- `headers` go with every request; a request's own fields replace them. `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) for `https`.
+- `close()` closes the idle connections. Responses still being read keep theirs until they end, and later requests open new ones.
+
+### Redirects
+
+301, 302, 303, 307 and 308 are followed up to `maxRedirects` times, as browsers follow them:
+
+- 303 turns any method but HEAD into GET, and 301 and 302 turn POST into GET, each dropping the body. 307 and 308 send the same method and body again.
+- `Authorization` and `Cookie` aren't sent to another scheme, host or port.
+- A redirect without a `Location` is returned as it is, and so is every redirect with `followRedirects: false`. More than `maxRedirects` throws `tooManyRedirects`.
+
+### Timeouts
+
+For `send` and the functions built on it, `timeoutMs` covers the whole request: connecting, TLS, redirects and reading the body. For `stream` it covers the time until the header has come, then each wait for more of the body. 0 waits as long as the system does. [`time.timeout`](/docs/stdlib/time#timeout) around a request works too, and closes its connection when the time runs out.
+
+## Streaming downloads
+
+```vex
+pub struct StreamedResponse {
+    pub let status: int
+    pub let reason: string
+    pub let headers: Headers
+    pub let url: string
+    pub private(set) error: HttpError? = nil
+    pub get body -> Stream<Bytes>
+
+    pub async fn read() throws(HttpError) -> Bytes?
+    pub async fn toResponse() throws(HttpError) -> Response
+    pub fn close()
+}
+```
+
+`client.stream(request)` gives the response once its header has come, with the body to read as it arrives, for downloads too large to hold in memory:
+
+```vex title="download.vx"
+import "vex:fs"
+import "vex:http"
+
+async fn main() throws {
+    let client = http.Client()
+    defer { client.close() }
+    let download = try await client.stream(http.Request(url: "https://example.com/big.iso"))
+    println(download.status, download.headers["content-length"] ?? "unknown length")
+    for await piece in download.body {                   // Stream<Bytes>, as it arrives
+        try fs.appendBytes("big.iso", piece)
+    }
+    if let e = download.error {
+        println("download failed: {e}")
+    }
+}
+```
+
+- Reading a streamed body to its end gives the connection back to the client. Leaving the `for await` loop early, or `close()`, closes it instead.
+- A stream can't throw yet, so a body that fails partway ends `body` early and leaves the error in `error`. `read()` gives the next piece, `nil` at the end, and throws the error itself. `toResponse()` reads the rest into a `Response`.
+
+## URLs
+
+```vex
+pub struct Url: Equatable {
+    pub let scheme: string
+    pub let host: string
+    pub let port: int
+    pub let path: string = "/"
+    pub let query: string? = nil
+    pub let fragment: string? = nil
+
+    pub static fn parse(text: string) throws(HttpError) -> Url
+    pub get isHttps -> bool
+    pub get authority -> string
+    pub get target -> string
+    pub get queryParameters -> [string: string]
+    pub fn resolve(reference: string) throws(HttpError) -> Url
+}
+
+pub fn encodeComponent(s: string) -> string
+pub fn decodeComponent(s: string) -> string?
+pub fn encodeQuery(params: [string: string]) -> string
+```
+
+```vex title="url.vx"
+import "vex:http"
+
+fn main() throws {
+    let u = try http.Url.parse("https://Example.com/search path?q=vex%20lang&page=2#top")
+    println(u.scheme, u.host, u.port, u.path)
+    println(u.target, u.queryParameters["q"] ?? "")
+    println(try u.resolve("../docs?x=1"))
+    println(http.encodeComponent("a b&c"), http.decodeComponent("a%20b") ?? "broken")
+    println(http.encodeQuery(["q": "two words"]))
+}
+```
+
+```text title="Output"
+https example.com 443 /search%20path
+/search%20path?q=vex%20lang&page=2 vex lang
+https://example.com/docs?x=1
+a%20b%26c a b
+q=two%20words
+```
+
+- Only `http` and `https` URLs are taken. Host names are lower-cased, and IPv6 addresses go in brackets: `http://[::1]:8080/`.
+- Spaces and other characters a URL can't hold are percent-encoded, escapes already there are kept, and `.` and `..` segments are applied.
+- A user name or password in the URL throws `invalidUrl`; send an `Authorization` header instead. Names outside ASCII need their punycode form.
+- `queryParameters` decodes the query, reading `+` as a space; a name given more than once keeps its last value. `decodeComponent` gives `nil` when an escape is broken.
+
+## Errors
+
+```vex
+pub enum HttpError {
+    invalidUrl(url: string, reason: string)
+    invalidRequest(reason: string)
+    network(error: net.NetError)
+    timeout
+    protocol(reason: string)
+    tooManyRedirects(url: string, limit: int)
+}
+```
+
+| Case | When |
+|---|---|
+| `invalidUrl(url:, reason:)` | The URL isn't `http` or `https`, or is malformed |
+| `invalidRequest(reason:)` | The request can't be sent, such as a header with a line break or a method that isn't a token |
+| `network(error:)` | The connection failed, with the [`NetError`](/docs/stdlib/net#errors) behind it |
+| `timeout` | The response didn't come within `timeoutMs` |
+| `protocol(reason:)` | The server's response breaks HTTP/1.1 |
+| `tooManyRedirects(url:, limit:)` | The server redirected more than `maxRedirects` times |
+
+A status such as 404 or 500 isn't an error: check `status` or `isSuccess`.
+
+```vex title="errors.vx"
+import "vex:http"
+
+async fn main() {
+    let r = try await http.get("ftp://example.com/file") catch e {
+        match e {
+            invalidUrl(url, reason) => println("bad url {url}: {reason}")
+            network(error) => println("network: {error}")
+            timeout => println("too slow")
+            _ => println("{e}")
+        }
+        return
+    }
+    println(r.status)
+}
+```
+
+```text title="Output"
+bad url ftp://example.com/file: the scheme ftp isn't http or https
+```
+
+## Limits
+
+- HTTP/2 and HTTP/3 aren't offered: the client speaks HTTP/1.1, which every server still accepts.
+- Responses aren't decompressed, so the client sends no `Accept-Encoding`. A server that sends gzip anyway gives the compressed bytes with their `Content-Encoding`.
+- Cookies aren't kept between requests, proxies aren't used, and request bodies can't be streamed.
+- Status lines and header fields are limited to 1 MB a response.
+- TLS has the limits of [`vex:net`](/docs/stdlib/net#platforms-and-limits) on each system.
+
+## See also
+
+- [vex:net](/docs/stdlib/net)
+- [vex:json](/docs/stdlib/json)
+- [Async and streams](/docs/concurrency/async)

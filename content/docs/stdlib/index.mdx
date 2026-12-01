@@ -5,7 +5,7 @@ description: What comes with every Vex program, from built-in functions, number 
 
 Vex ships with two layers of library code. Built-ins, such as `println`, `int(...)`, `int.parse` and the members of strings, lists, maps, sets and `Bytes`, are part of the language and need no import. Standard modules, such as `vex:math` and `vex:fs`, come with the compiler and are imported by name.
 
-The standard library is small on purpose at version 0.1. It covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, cryptography, the clock, the process environment, parallel work, networking with TCP, UDP and TLS, MQTT, and the pins, I²C and SPI buses and serial ports of boards. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
+The standard library covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, cryptography, the clock, the process environment, parallel work, networking with TCP, UDP, TLS and HTTP, SQLite databases and key-value storage, MQTT, and the pins, I²C and SPI buses and serial ports of boards. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
 
 ## Built-ins
 
@@ -46,6 +46,9 @@ The full reference, with every signature and edge case, is on [Built-ins](/docs/
 | `vex:isolate` | Running work in parallel on other cores: `run`, `spawn`, `cores` | [isolate](/docs/stdlib/isolate) |
 | `vex:crypto` | Hashes, HMAC, key derivation, secure random bytes and UUIDs, encryption with `seal` and `open`, and signatures | [crypto](/docs/stdlib/crypto) |
 | `vex:net` | TCP connections and listeners, UDP sockets, and TLS clients and servers on each system's own TLS stack: `connect`, `connectTls`, `listen`, `listenTls`, `bind`, `Socket` | [net](/docs/stdlib/net) |
+| `vex:http` | An HTTP/1.1 client with kept connections, redirects, timeouts, JSON bodies and streamed downloads: `get`, `post`, `Client`, `Response`, `Url` | [http](/docs/stdlib/http) |
+| `vex:sqlite` | SQLite built in: SQL with bound parameters, typed rows, Codable decoding, statements and transactions: `Database`, `Statement`, `Row`, `Value` | [sqlite](/docs/stdlib/sqlite) |
+| `vex:storage` | Settings and small values by key in the app's data folder, saved to disk on each write: `Storage` | [storage](/docs/stdlib/storage) |
 | `vex:gpio` | The pins of Linux boards such as the Raspberry Pi: inputs, outputs, edge events as a stream, and hardware PWM: `inputPin`, `outputPin`, `Chip`, `Pin`, `Pwm` | [gpio](/docs/stdlib/gpio) |
 | `vex:i2c` | Sensors and other chips on an I²C bus of a Linux board: plain transfers, register reads and writes, bus scans: `Bus`, `Device` | [i2c](/docs/stdlib/i2c) |
 | `vex:spi` | Chips on an SPI bus of a Linux board: full-duplex transfers in modes 0 to 3: `Device` | [spi](/docs/stdlib/spi) |
@@ -81,7 +84,7 @@ error: unknown module 'vex:maths'
  --> badmod.vx:1:8
   |
 1 | import "vex:maths"
-  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:i2c, vex:isolate, vex:json, vex:math, vex:mqtt, vex:net, vex:os, vex:random, vex:regex, vex:serial, vex:spi, vex:strings, vex:time
+  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mqtt, vex:net, vex:os, vex:random, vex:regex, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:time
 ```
 
 Using a module without importing it tells you the line to add:

@@ -1,0 +1,235 @@
+---
+title: vex:sqlite
+description: API reference for vex:sqlite, SQLite built into every program that imports it, with SQL and bound parameters, rows with typed columns, Codable decoding, prepared statements, transactions and savepoints, and the SqliteError enum.
+---
+
+`vex:sqlite` is SQLite built into the program, so it works the same on every system with nothing to install. It runs SQL with bound parameters, gives rows with typed columns and decodes them into Codable structs, much like GRDB in Swift and sqflite in Dart.
+
+```vex title="todos.vx"
+import "vex:sqlite"
+
+struct Todo: Codable {
+    id: int
+    title: string
+    done: bool
+    tags: [string] = []
+}
+
+fn main() throws {
+    let db = try sqlite.Database.open("todos.db")       // created when missing
+    defer { db.close() }
+
+    try db.execute("""
+        CREATE TABLE IF NOT EXISTS todos (
+            id INTEGER PRIMARY KEY,
+            title TEXT NOT NULL,
+            done BOOLEAN NOT NULL DEFAULT 0,
+            tags JSON NOT NULL DEFAULT '[]'
+        );
+        """)
+    try db.execute("INSERT INTO todos (title, tags) VALUES (?, ?)", [.text("write docs"), .text("[\"work\"]")])
+    println(db.lastInsertId)
+
+    let insert = try db.prepare("INSERT INTO todos (title) VALUES (?)")
+    defer { insert.close() }
+    try db.transaction {
+        for title in ["buy milk", "call Bo"] {
+            try insert.run([.text(title)])
+        }
+    }
+
+    for row in try db.query("SELECT id, title FROM todos WHERE done = ?", [sqlite.Value.boolean(false)]) {
+        println(row.getInt("id") ?? 0, row.getString("title") ?? "")
+    }
+    let todos: [Todo] = try db.fetchAll("SELECT * FROM todos ORDER BY id")
+    let first: Todo? = try db.fetchOne("SELECT * FROM todos WHERE id = ?", [.integer(1)])
+    println(todos.len, first?.tags ?? [])
+}
+```
+
+```text title="Output"
+1
+1 write docs
+2 buy milk
+3 call Bo
+3 ["work"]
+```
+
+<Callout type="info" title="SQLite is built in">
+SQLite's source is part of the standard library. The first build that imports `vex:sqlite`, for each compiler and target, compiles it once, which takes a few seconds, and keeps the object in the user's cache folder: `vex/build` in `~/Library/Caches` on macOS, in `$XDG_CACHE_HOME` or `~/.cache` on Linux, and in `%LocalAppData%` on Windows. Later builds link it at once.
+</Callout>
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `sqlite.Database.open(path, readOnly: false, busyTimeoutMs: 5000)` | Opens a database file, creating it unless `readOnly` |
+| `sqlite.Database.inMemory()` | A new, empty database in memory, gone when it closes |
+| `db.execute(sql, params)` | Runs SQL and gives the number of rows it inserted, changed or deleted |
+| `db.query(sql, params)`, `db.queryOne(sql, params)` | Every row of a query, or the first |
+| `db.fetchAll<T>(sql, params)`, `db.fetchOne<T>(sql, params)` | The rows decoded into a Codable type |
+| `db.prepare(sql)` | A `Statement` to run many times |
+| `db.transaction { ... }` | Commits the block's changes, or rolls them back when it throws |
+| `db.close()` | Closes the connection now rather than when it is collected |
+| `sqlite.version()` | The version of SQLite built in, such as `3.54.1` |
+
+## Databases
+
+```vex
+pub struct Database {
+    pub let path: string
+    pub get isOpen -> bool
+    pub get lastInsertId -> int
+    pub get changes -> int
+    pub get totalChanges -> int
+    pub get inTransaction -> bool
+
+    pub static fn open(path: string, readOnly: bool = false, busyTimeoutMs: int = 5000) throws(SqliteError) -> Database
+    pub static fn inMemory() throws(SqliteError) -> Database
+    pub fn execute(sql: string, params: [Value] = []) throws(SqliteError) -> int
+    pub fn query(sql: string, params: [Value] = []) throws(SqliteError) -> [Row]
+    pub fn queryOne(sql: string, params: [Value] = []) throws(SqliteError) -> Row?
+    pub fn fetchAll<T: Codable>(sql: string, params: [Value] = []) throws(SqliteError) -> [T]
+    pub fn fetchOne<T: Codable>(sql: string, params: [Value] = []) throws(SqliteError) -> T?
+    pub fn prepare(sql: string) throws(SqliteError) -> Statement
+    pub fn transaction(body: fn() throws(SqliteError)) throws(SqliteError)
+    pub fn close()
+}
+```
+
+- `open` takes a file path, or a `file:` URI. `busyTimeoutMs` is how long a call waits for another connection's lock before it throws `busy`.
+- `execute` without parameters may hold several statements separated by `;`, such as a schema. With parameters it takes one.
+- Parameters are `?` in the SQL, bound in order from the list. Never build SQL from values by interpolation; bind them, so a value can't change the statement.
+- `queryOne` and `fetchOne` give `nil` when there is no row.
+- `lastInsertId` is the rowid of the last insert; `changes` the rows the last statement changed, and `totalChanges` all since opening.
+
+## Values and rows
+
+```vex
+pub enum Value: Equatable {
+    null
+    integer(value: int)
+    real(value: float)
+    text(value: string)
+    blob(value: Bytes)
+
+    pub static fn boolean(b: bool) -> Value
+    pub get isNull -> bool
+}
+
+pub struct Row {
+    pub let columns: [string]
+    pub let values: [Value]
+
+    pub operator [](name: string) -> Value
+    pub fn contains(name: string) -> bool
+    pub fn getInt(name: string) -> int?
+    pub fn getFloat(name: string) -> float?
+    pub fn getBool(name: string) -> bool?
+    pub fn getString(name: string) -> string?
+    pub fn getBytes(name: string) -> Bytes?
+    pub fn decode<T: Codable>() throws(SqliteError) -> T
+}
+```
+
+- A `Value` is one of SQLite's five storage classes. SQLite keeps bools as 1 and 0, which `sqlite.Value.boolean(b)` gives. Where the list's type is known, the enum name can be left out: `[.text("buy milk"), .integer(1)]`.
+- `row["name"]` gives a column as a `Value`, `.null` when there is no such column. The typed getters give `nil` when the column is `NULL`, missing or another type. `getFloat` reads integers, `getBool` is true for any integer but 0, and `getBytes` reads text as its UTF-8.
+- Text holding NUL characters and text that isn't UTF-8 come back whole, the latter as a `.blob`.
+
+### Decoding rows
+
+`row.decode<T>()`, `fetchAll` and `fetchOne` turn a row into a Codable type, each field from the column of its name. The row becomes a JSON object of its columns and decodes as [JSON](/docs/stdlib/json#codable) does:
+
+- Missing columns take the field's default, and extra columns are ignored.
+- An integer in a column declared `BOOLEAN` decodes as a bool.
+- Text in a column declared `JSON` decodes as the JSON it holds, so it can fill a list or struct field, as `tags` does above.
+- A blob decodes as `Bytes`.
+
+## Statements
+
+```vex
+pub struct Statement {
+    pub let columns: [string]
+    pub get parameterCount -> int
+
+    pub fn bind(params: [Value]) throws(SqliteError)
+    pub fn bindNamed(params: [string: Value]) throws(SqliteError)
+    pub fn step() throws(SqliteError) -> Row?
+    pub fn run(params: [Value] = []) throws(SqliteError) -> int
+    pub fn query(params: [Value] = []) throws(SqliteError) -> [Row]
+    pub fn reset()
+    pub fn close()
+}
+```
+
+`db.prepare(sql)` compiles one statement to run many times, which is faster than `execute` in a loop.
+
+- `bind` resets the statement and binds `?` parameters in order. `bindNamed` binds `:name`, `@name` and `$name` by name, given without the prefix. Parameters left out are `NULL`.
+- `step()` gives the next row, `nil` at the end. `run` binds and runs to the end, giving the rows changed, and `query` binds and gives every row.
+- `reset()` lets go of a statement read only partly, so it holds no lock. `close()` finalizes it now.
+
+## Transactions
+
+`db.transaction { ... }` commits the block's changes when it returns, and rolls them back when it throws, passing the error on. Inside another transaction it is a savepoint, so only its own changes roll back. Many writes in one transaction are also much faster than each on its own.
+
+```vex title="transfer.vx"
+import "vex:sqlite"
+
+fn main() throws {
+    let db = try sqlite.Database.inMemory()
+    try db.execute("CREATE TABLE accounts (name TEXT PRIMARY KEY, balance INTEGER NOT NULL CHECK (balance >= 0))")
+    try db.execute("INSERT INTO accounts VALUES ('ann', 100), ('bo', 0)")
+
+    try db.transaction {
+        try db.execute("UPDATE accounts SET balance = balance + 150 WHERE name = 'bo'")
+        try db.execute("UPDATE accounts SET balance = balance - 150 WHERE name = 'ann'")
+    } catch e {
+        match e {
+            constraint(message) => println("rolled back: {message}")
+            _ => println("{e}")
+        }
+    }
+    for row in try db.query("SELECT name, balance FROM accounts ORDER BY name") {
+        println(row.getString("name") ?? "", row.getInt("balance") ?? 0)
+    }
+}
+```
+
+```text title="Output"
+rolled back: CHECK constraint failed: balance >= 0
+ann 100
+bo 0
+```
+
+A transaction's block can't `await`, so no other task runs inside it. To roll back for a reason of your own, throw `.aborted(reason: "...")` from the block.
+
+## Errors
+
+| Case | When |
+|---|---|
+| `cantOpen(message:)` | The file can't be opened or created |
+| `busy(message:)` | Another connection held a lock past `busyTimeoutMs` |
+| `constraint(message:)` | A `UNIQUE`, `NOT NULL`, `CHECK` or foreign key constraint failed |
+| `readOnly(message:)` | A write to a read-only database |
+| `misuse(message:)` | The API was used wrongly, such as two statements given to `prepare` |
+| `closed` | A database or statement was used after `close()` |
+| `decoding(error:)` | A row doesn't fit its Codable type, with the `JsonError` |
+| `aborted(reason:)` | A transaction's block threw it to roll back |
+| `failed(code:, message:)` | Anything else, such as a syntax error, with SQLite's extended result code |
+
+## Isolates, tasks and releasing
+
+- A `Database` belongs to the [isolate](/docs/concurrency/isolates) that opened it and can't be sent to another, as for every C handle. Each isolate opens its own connection to the file, and SQLite locks the file between them and other programs. `PRAGMA journal_mode = WAL` lets readers go on while one connection writes.
+- Calls run on the isolate's thread and return when SQLite is done. That suits the small queries apps make; long ones belong on another isolate with `isolate.run`, which opens its own connection.
+- Tasks of one isolate can share a connection, since no call waits in the middle.
+- `close()` releases a database or statement at once; otherwise the collector does once it is unreachable. A database closed while its statements are still open stays open for them until they are released.
+
+## What is built in
+
+SQLite is built with FTS5 full-text search, the math functions and JSON, with foreign keys enforced by default and loadable extensions left out. Its functions stay private to the program's SQLite, so a project may link another SQLite of its own through [C interop](/docs/projects/c-interop), as the [guide to wrapping a C library](/docs/projects/c-guide) does.
+
+## See also
+
+- [vex:storage](/docs/stdlib/storage), for settings and small values by key
+- [vex:json](/docs/stdlib/json)
+- [Isolates](/docs/concurrency/isolates)

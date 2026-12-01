@@ -1,0 +1,147 @@
+---
+title: vex:storage
+description: API reference for vex:storage, which keeps settings, tokens and small app state by key in the app's data folder, with typed and Codable values, transactions, durable writes and the StorageError enum.
+---
+
+`vex:storage` keeps strings, numbers, bools, `Bytes` and Codable values by key, as `UserDefaults` does in Swift, `DataStore` in Kotlin and `shared_preferences` in Dart. A store is a file in the app's data folder, and each write is on disk, whole, before it returns.
+
+```vex title="prefs.vx"
+import "vex:storage"
+
+struct Profile: Codable {
+    name: string
+    langs: [string]
+}
+
+fn main() throws {
+    // "." keeps the store in the current folder; leave directory out for the app's data folder.
+    let prefs = try storage.Storage.open("settings", directory: ".")
+    defer { prefs.close() }
+
+    try prefs.setString("name", "Ann")
+    try prefs.setInt("launches", (try prefs.getInt("launches") ?? 0) + 1)
+    try prefs.setBool("darkMode", true)
+    try prefs.setValue("profile", Profile(name: "Ann", langs: ["vex"]))
+
+    let name = try prefs.getString("name") ?? "guest"
+    let profile: Profile? = try prefs.getValue("profile")
+    println(name, profile, try prefs.keys())
+    println(try prefs.getInt("launches") ?? 0, try prefs.getString("launches") ?? "not a string")
+
+    try prefs.transaction {                              // both or neither
+        try prefs.remove("token")
+        try prefs.setBool("signedIn", false)
+    }
+    println(try prefs.contains("signedIn"))
+}
+```
+
+```text title="Output"
+Ann Profile(name: "Ann", langs: ["vex"]) ["darkMode", "launches", "name", "profile"]
+1 not a string
+true
+```
+
+Run it again and `launches` is 2: the store outlives the program.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `storage.Storage.open(name, directory: nil)` | Opens the store `<name>.db`, creating it when missing |
+| `s.getString(key)`, `getInt`, `getFloat`, `getBool`, `getBytes` | The value kept for `key`, or `nil` |
+| `s.setString(key, value)`, `setInt`, `setFloat`, `setBool`, `setBytes` | Keeps `value` for `key` |
+| `s.getValue<T>(key)`, `s.setValue(key, value)` | Any Codable value |
+| `s.contains(key)`, `s.remove(key)`, `s.keys()`, `s.clear()` | Checking, removing and listing keys |
+| `s.transaction { ... }` | Keeps the block's writes only if it returns |
+| `s.name`, `s.path`, `s.close()` | The store's name and file; closing it now |
+| `storage.dataDirectory()`, `storage.appName()` | The folder stores go in, and the app name that names it |
+
+## Stores
+
+```vex
+pub struct Storage {
+    pub let name: string
+    pub let path: string
+
+    pub static fn open(name: string, directory: string? = nil) throws(StorageError) -> Storage
+    pub fn getString(key: string) throws(StorageError) -> string?
+    pub fn getInt(key: string) throws(StorageError) -> int?
+    pub fn getFloat(key: string) throws(StorageError) -> float?
+    pub fn getBool(key: string) throws(StorageError) -> bool?
+    pub fn getBytes(key: string) throws(StorageError) -> Bytes?
+    pub fn getValue<T: Codable>(key: string) throws(StorageError) -> T?
+    pub fn setString(key: string, value: string) throws(StorageError)
+    pub fn setInt(key: string, value: int) throws(StorageError)
+    pub fn setFloat(key: string, value: float) throws(StorageError)
+    pub fn setBool(key: string, value: bool) throws(StorageError)
+    pub fn setBytes(key: string, value: Bytes) throws(StorageError)
+    pub fn setValue<T: Codable>(key: string, value: T) throws(StorageError)
+    pub fn contains(key: string) throws(StorageError) -> bool
+    pub fn remove(key: string) throws(StorageError)
+    pub fn keys() throws(StorageError) -> [string]
+    pub fn clear() throws(StorageError)
+    pub fn transaction(body: fn() throws(StorageError)) throws(StorageError)
+    pub fn close()
+}
+
+pub fn dataDirectory() -> string
+pub fn appName() -> string
+```
+
+- `open` opens `<name>.db` in `directory`, or in `storage.dataDirectory()`, creating the folder and the file when missing. A name is letters, digits, `.`, `_` and `-`.
+- A getter gives `nil` when the key has no value or holds another type; `getFloat` also reads ints. A setter replaces what was there, whatever its type.
+- `setValue` keeps any Codable value as JSON. Strings, numbers and bools are kept as the typed setters keep them, so `getValue<int>` reads what `setInt` wrote, and the reverse.
+- Keys are any strings. `keys()` gives them sorted.
+- Every call can throw, so reads are written `try prefs.getString("name") ?? "guest"`.
+- `close()` closes the file now rather than when the store is collected.
+
+## The data folder
+
+Stores go in the app's folder in the system's place for app data:
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/<app>` |
+| Linux | `$XDG_DATA_HOME/<app>`, or `~/.local/share/<app>` when it isn't set |
+| Windows | `%APPDATA%\<app>` |
+
+`<app>` is the package name of a project, or the file's name without `.vx` for a single file, which `storage.appName()` gives. Set `VEX_DATA_DIR` to put every store in another folder, as tests do to keep to a temporary folder:
+
+```sh
+VEX_DATA_DIR=$(mktemp -d) vex test
+```
+
+## Transactions
+
+`s.transaction { ... }` keeps the block's writes only if it returns. When it throws, none are kept and the error goes on. Many writes in one transaction are also much faster than each on its own.
+
+## Durability and sharing
+
+- A store is an SQLite database with one table, in WAL mode with `synchronous = FULL`. Each write, or each transaction, is saved to disk before it returns, so a crash or a power cut keeps either the old value or the new one, never part of one.
+- Values are read from disk on each call, which takes microseconds, so there is no cache to keep in step.
+- A store belongs to the [isolate](/docs/concurrency/isolates) that opened it. Other isolates and programs may open the same store: each write waits for the others in turn, for up to 5 seconds. Tasks of one isolate share a store freely, since a call never waits in the middle.
+
+## Errors
+
+```vex
+pub enum StorageError {
+    invalidName(name: string)
+    database(error: sqlite.SqliteError)
+    decoding(key: string, error: json.JsonError)
+}
+```
+
+| Case | When |
+|---|---|
+| `invalidName(name:)` | The store's name can't be a file name |
+| `database(error:)` | The database behind the store failed, such as a full disk or a folder that can't be created, with the [`SqliteError`](/docs/stdlib/sqlite#errors) |
+| `decoding(key:, error:)` | The value of `key` doesn't fit the type asked for, with the `JsonError` |
+
+Stores use [`vex:sqlite`](/docs/stdlib/sqlite), so the first build of a program that imports `vex:storage` compiles SQLite once, as that page describes.
+
+## See also
+
+- [vex:sqlite](/docs/stdlib/sqlite), for structured data
+- [vex:json](/docs/stdlib/json), for Codable
+- [vex:fs](/docs/stdlib/fs), for files of your own

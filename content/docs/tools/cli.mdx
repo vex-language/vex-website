@@ -22,6 +22,7 @@ vex <command> [arguments]
 | [`vex test [file or folder] [flags]`](#vex-test) | Run the program's tests |
 | [`vex bind c <header> [flags]`](#vex-bind-c) | Write Vex declarations for a C header |
 | [`vex get [flags] [repo[@version]]...`](#vex-get) | Add dependencies and lock their versions |
+| [`vex clean --cache`](#vex-clean) | Remove downloaded packages |
 | [`vex repl`](#vex-repl) | Type lines of Vex and see their results |
 | [`vex fmt [--check] [paths \| -]`](#vex-fmt) | Format source files |
 | [`vex doc [path] [name]`](#vex-doc) | Show or write the API documentation |
@@ -422,6 +423,22 @@ Each repository is added to the `[dependencies]` of `package.toml` under the nam
 
 `vex run`, `vex build`, `vex test` and `vex check` then use exactly the versions in `package.lock`, downloading any that are missing from the cache. [Packages](/docs/projects/packages) covers versions, the lock file and the cache in full.
 
+Each version new to `package.lock` can be checked against a checksum log named by `VEX_SUMDB`. No public log runs yet, so the check is off unless you set one; see [Checksum log](/docs/projects/packages#checksum-log).
+
+## vex clean
+
+```text
+vex clean --cache
+```
+
+Removes every package that `vex get` and builds downloaded into the [package cache](/docs/projects/packages#the-download-cache), which is shared by every project:
+
+```text title="Output"
+Removed the packages in /Users/ann/Library/Caches/vex/pkg
+```
+
+Cached packages are read-only, so remove them with this command rather than by hand. Projects download what they need again on their next build. The checksum log's verified tree heads are kept. `vex clean` without `--cache` prints its usage and exits with status 2.
+
 ## vex repl
 
 ```text
@@ -639,6 +656,7 @@ Commands:
   test [file or folder] [flags] Run the program's tests
   bind c <header> [flags] Write Vex declarations for a C header
   get [flags] [repo[@version]]... Add dependencies and lock their versions
+  clean --cache          Remove downloaded packages
   repl                   Type lines of Vex and see their results
   fmt [--check] [paths | -] Format source files
   doc [path] [name]      Show or write the API documentation
@@ -892,7 +910,10 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 |---|---|
 | `CC` | The C compiler to use, which may be a full path with spaces or include arguments, such as `CC="clang -v"`. When unset, `vex` uses the clang of the [Vex SDK](/docs/install), in `toolchain/bin` next to the folder of the real `vex` binary, then the first of `clang`, `cc` and `gcc` found on the `PATH`. `vex doctor -v` shows which one was chosen. |
 | `VEX_LLDB` | The lldb that `vex dap` runs (default: `lldb` on the `PATH`). It needs Python support. |
-| `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `~/.vex/pkg`). |
+| `VEX_CACHE` | Where `vex get` and builds keep downloaded packages (default: `vex/pkg` in the system's cache folder, such as `~/Library/Caches/vex/pkg`). `vex clean --cache` empties it. |
+| `VEX_SUMDB` | The checksum log `vex get` checks new versions against: its verifier key, then optionally a space and its URL. `off` turns the check off. There is no default yet. |
+| `VEX_PRIVATE` | Comma-separated patterns of private repositories, such as `github.com/acme` or `*.corp.example`, never sent to the checksum log. |
+| `VEX_NOSUMCHECK` | Patterns of repositories that skip the checksum log. |
 | `VEX_CFLAGS` | Extra flags for the C compiler, split at spaces and added after the default and build-mode flags, so they can override them, for example `VEX_CFLAGS="-march=native"`. |
 | `VEX_SYSROOT_LINUX_ARM64`, `VEX_SYSROOT_LINUX_ARMV7`, `VEX_SYSROOT_LINUX_X64` | The sysroot for a [cross build](/docs/tools/cross-builds#linux-targets) to that Linux target when `--sysroot` isn't given. |
 | `NO_COLOR` | When set to any non-empty value, diagnostics are printed without color. Color is also off when standard error isn't a terminal. |
@@ -919,6 +940,7 @@ Every Vex program, whether run with `vex run` or built, reads these when it star
 
 | Variable | Effect |
 |---|---|
+| `VEX_DATA_DIR` | The folder [`vex:storage`](/docs/stdlib/storage#the-data-folder) keeps stores in, instead of the app's data folder. |
 | `VEX_GC_STATS` | When set to anything other than `0`, prints a garbage collector summary to standard error when the program ends. |
 | `VEX_GC_STRESS` | A number `n`: runs a collection every `n` allocations, every fourth one major. Very slow; used to test the collector. |
 | `VEX_GC_VERIFY` | When set, checks at each minor collection that no write barrier was missed. Used with `VEX_GC_STRESS` to test the collector. |

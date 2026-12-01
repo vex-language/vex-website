@@ -108,11 +108,32 @@ Every build checks each package's files against its hash. A package whose files 
 vex: https://github.com/ann/charts 0.3.1 doesn't match package.lock:
   locked hash: sha256:dec5ca3e1212fe3813333befef0032819c9efb89fbbd3482992b488e8fa8de4d
   found hash:  sha256:4180234bd43381eba19196a989f59fdca29aec1de8a500e8fa61cb2f9da58bef
-Either the files in ~/.vex/pkg/github.com/ann/charts@0.3.1 were changed, or tag v0.3.1 now points to other code.
-Delete that folder to download it again. If the tag really changed, check the new code, then remove its entry from package.lock and run 'vex get'.
+Either the files in /Users/ann/Library/Caches/vex/pkg/github.com/ann/charts@0.3.1 were changed, or tag v0.3.1 now points to other code.
+Run 'vex clean --cache' to download it again. If the tag really changed, check the new code, then remove its entry from package.lock and run 'vex get'.
 ```
 
-The hash covers every file of the package folder, by path and contents, without git's own files.
+The hash covers every file of the package folder, by path and contents, without git's own files and symbolic links. File modes and times aren't part of it, so a version hashes the same on every system.
+
+- A version the lock file already holds must match its `hash`, on every build and every machine.
+- A version new to the lock file, which only `vex get` adds, must match the hash recorded when it was downloaded, so a cached copy changed before it was locked is caught too. It is then checked against the [checksum log](#checksum-log), when one is set.
+
+### Checksum log
+
+The lock file protects a project once a version is locked. A checksum log covers the moment before that: the first time anyone adds a version. It is a public, append-only record of the hash each version had when the log first saw it, so a developer adding `charts 0.3.1` today gets the same files as everyone who added it before, or an error. It follows the design of Go's checksum database.
+
+<Callout type="warn" title="No public log yet">
+No public checksum log runs yet, so the check is off unless you set `VEX_SUMDB`. Until one runs, the lock file is the only check: commit it, and review a package's code before you first lock it.
+</Callout>
+
+`vex get` asks the log about each version new to `package.lock`, checks the log's signature and its proofs, and stops if the download differs from the log's hash. Builds never ask the log: once a version is locked, the lock file decides, so builds work offline and the log learns nothing about them.
+
+| Variable | Effect |
+|---|---|
+| `VEX_SUMDB` | The log: its verifier key, then optionally a space and its URL. `off` turns the check off. There is no default yet |
+| `VEX_PRIVATE` | Comma-separated patterns of private repositories, never sent to the log, such as `github.com/acme,*.corp.example` |
+| `VEX_NOSUMCHECK` | Patterns of repositories that skip the log while staying otherwise public |
+
+Patterns are matched against the leading parts of the repository without its scheme: `github.com/acme` matches every repository of that account, and `*.corp.example` every repository on hosts under that domain, as Go's `GOPRIVATE` does. Local repositories, given as paths or `file://` URLs, never go to the log. A lookup tells the log which package version is being added, so list private repositories in `VEX_PRIVATE` to keep their names to yourself.
 
 ## How versions are chosen
 
@@ -124,7 +145,22 @@ When packages ask for different versions of the same package, Vex uses the oldes
 
 ## The download cache
 
-Downloads are kept in one cache shared by every project: `~/.vex/pkg/<repository>@<version>`, such as `~/.vex/pkg/github.com/ann/charts@0.3.1`. On Windows it is `%USERPROFILE%\.vex\pkg`. Set `VEX_CACHE` to use another folder: `export VEX_CACHE=/data/vex-pkg`, or `$env:VEX_CACHE = "D:\vex-pkg"` in PowerShell. A project whose packages are all cached builds offline.
+Each version is downloaded once, into a cache shared by every project, under `vex/pkg` in the system's cache folder:
+
+| System | Cache |
+|---|---|
+| macOS | `~/Library/Caches/vex/pkg` |
+| Linux | `$XDG_CACHE_HOME/vex/pkg`, or `~/.cache/vex/pkg` when it isn't set |
+| Windows | `%LocalAppData%\vex\pkg` |
+
+A version is kept as `<repository>@<version>`, such as `github.com/ann/charts@0.3.1`; local repositories go under `local/`. Set `VEX_CACHE` to use another folder: `export VEX_CACHE=/data/vex-pkg`, or `$env:VEX_CACHE = "D:\vex-pkg"` in PowerShell.
+
+- **Read-only.** Cached files can't be written, so an editor or a build can't change a dependency by accident. Remove them with [`vex clean --cache`](/docs/tools/cli#vex-clean), not by hand; projects download what they need again on their next build.
+- **Shared safely.** Builds running at once share the cache: one downloads a version while the others wait for it.
+- **Offline.** A build reads only `package.lock` and the cache, so a project whose packages are all cached builds with no network.
+- **Exact bytes.** Files are read from git's objects rather than a checkout, so line-ending settings can't make Windows store other bytes than macOS. Symbolic links and submodules are left out, and paths that can't be files on every system, such as two names that differ only in case, stop the download.
+
+The cache used to be `~/.vex/pkg`. Packages there aren't used any more and can be deleted.
 
 `vex get` runs the system `git`, fetching tags with a shallow clone, so `git` must be installed and able to reach the repository. Private repositories work with whatever credentials your `git` already uses. [`vex doctor`](/docs/tools/cli#vex-doctor) checks that `git` is there.
 
@@ -142,7 +178,7 @@ Inside a package, `package:` imports name the packages in its own `package.toml`
 
 - `[dev-dependencies]` is accepted and skipped.
 - The `[c]` section of a package isn't built: a package's own C code isn't compiled into the programs that use it yet. A project's own `[c]` section works as described in [C interop](/docs/projects/c-interop).
-- There is no package website yet. A searchable index that stores no code, with READMEs, versions and API docs, is planned, along with an optional cache and a public checksum log; `vex get` will keep working straight from git.
+- There is no package website yet. A searchable index that stores no code, with READMEs, versions and API docs, is planned, and so is running the public checksum log; `vex get` will keep working straight from git.
 
 For the reasoning behind these choices, see [the package system design](/docs/internals/packages).
 

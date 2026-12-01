@@ -1,6 +1,6 @@
 ---
 title: Package system
-description: The design of Vex packages, from imports and package.toml to vex get, lock files, minimal version selection, content hashes and the planned package index, and why each choice was made.
+description: The design of Vex packages, from imports and package.toml to vex get, lock files, minimal version selection, content hashes, the package cache, the checksum log and the planned package index, and why each choice was made.
 ---
 
 This page describes how the Vex package system works inside and why it was designed that way: how code names a package, where packages come from, how versions are chosen and checked, and what the package index will add.
@@ -15,12 +15,13 @@ For the practical view, see [Packages](/docs/projects/packages) and [Modules](/d
 | `vex:` standard library imports | Built |
 | `package.toml` with `[package]`, `[c]` and `[dependencies]` | Built |
 | `package:` imports | Built |
-| `vex get`, `package.lock`, content hashes, the download cache | Built |
+| `vex get`, `package.lock`, content hashes, the read-only package cache, `vex clean --cache` | Built |
+| Checksum log: client checks in `vex get` and a reference server | Built; no public log runs yet |
 | `vex doc` | Built |
 | `[dev-dependencies]` | Accepted and skipped |
 | C code in a package's own `[c]` section | Not built yet |
 | Package index website | Planned |
-| Mirror cache and checksum log | Planned, later |
+| A mirror that stores the code of every version | Maybe later |
 
 ## The idea
 
@@ -83,9 +84,21 @@ The result depends only on what the packages ask for, not on what was released y
 
 The hash in `package.lock` is `sha256:` followed by the SHA-256 of a list of each file's SHA-256 and path, sorted by path, over the package folder without git's own files and symbolic links. Every build checks it, so a cached copy that was edited, or a tag moved to other code, stops the build with the locked and found hashes and how to recover.
 
-Downloads go into one cache shared by all projects, `~/.vex/pkg/<repository>[/<path>]@<version>`, where the repository is written without its scheme, as in `github.com/ann/charts`, and local repositories go under `local/`. `VEX_CACHE` names another folder. The commit a package was taken from is stored next to its folder, in `<folder>.commit`.
+Downloads go into one read-only cache shared by all projects, `<repository>[/<path>]@<version>` under `vex/pkg` in the system's cache folder, where the repository is written without its scheme, as in `github.com/ann/charts`, and local repositories go under `local/`. `VEX_CACHE` names another folder. Next to each folder, `<folder>.info` holds the commit and hash recorded at download and `<folder>.lock` is the download lock.
 
-`vex get` runs the system `git`, which fetches tags with a shallow clone. Besides URLs it takes `file://` URLs and local paths, so the compiler's own tests of the package system run offline.
+- **Read-only.** Files are written with mode 0444 (0555 when git marks them executable) and folders 0555, so nothing changes a dependency by accident; `vex clean --cache` removes them. Windows gets the read-only flag on files only.
+- **Parallel builds.** A download holds an OS file lock (`flock` on Unix, `LockFileEx` on Windows) while others wait. Files go into a temporary folder that is renamed into place, and `.info` is written last, so a folder without it, left by a stopped build, is downloaded again. Readers that find `.info` need no lock.
+- **Exact bytes.** Files are read from git's objects (`git ls-tree` and `git cat-file --batch` on a shallow bare clone) rather than a checkout, so `core.autocrlf` and `.gitattributes` can't change them. Paths that can't be files on every system stop the download: names that differ only in case, `..`, `.git`, Windows device names and characters Windows forbids.
+
+`vex get` runs the system `git`. Besides URLs it takes `file://` URLs and local paths, so the compiler's own tests of the package system run offline.
+
+## The checksum log
+
+A checksum log is a public, append-only record of the hash each package version had when the log first saw it, so nobody can quietly replace the code behind an existing tag. It follows Go's checksum database (`sum.golang.org`): a Merkle tree as in Certificate Transparency (RFC 6962), with tree heads signed with Ed25519 in the signed note format. A record is one line, the repository without its scheme, the version and the hash, such as `github.com/ann/charts 0.3.1 sha256:7c0f…`.
+
+`vex get` asks the log about each version new to `package.lock`. It checks the tree head's signature, that the record is in that tree, and that the tree is consistent with the newest one it verified before, kept in `$VEX_CACHE/.sumdb`. A failure there means the log, or the path to it, is lying; two tree heads that can't both be true mean the log has forked, and both are printed. Then it compares the record's hash with the download's: a mismatch means the repository serves other code for that version than it did when the log first saw it. Neither error can be skipped. Builds never ask the log.
+
+`VEX_SUMDB` names the log by its verifier key and URL, `VEX_PRIVATE` lists private repositories never sent to it, and `VEX_NOSUMCHECK` repositories that skip it. The client and a reference server are built and tested on loopback; no public log runs yet, so the check is off unless `VEX_SUMDB` is set. The planned log is `sum.vexlang.org`.
 
 ## Publishing a package
 
@@ -100,7 +113,7 @@ Where a package made by the Vex project lives depends on what it needs:
 
 | Kind | Where | Imported as |
 |---|---|---|
-| Useful to every program, needs no phone | The standard library, inside the compiler | `vex:json`, `vex:fs`, `vex:crypto`, `vex:datetime` and the other `vex:` modules; `vex:http` planned |
+| Useful to every program, needs no phone | The standard library, inside the compiler | `vex:json`, `vex:fs`, `vex:http`, `vex:sqlite` and the other `vex:` modules |
 | Draws on screen | The UI framework's repository | `package:ui` |
 | Needs native iOS or Android code | One repository with a folder per package | `package:camera`, `package:location`, `package:notifications` and others |
 
@@ -120,14 +133,9 @@ A searchable index of packages. It stores no code.
 
 If the website is down, `vex get` still works, because it talks to git directly.
 
-## Later: cache and checksum log
+## Later: a mirror
 
-Once Vex has outside users:
-
-- **Cache.** A server that keeps a copy of every published version, so a project still builds if the author deletes the repository or GitHub is unreachable.
-- **Checksum log.** A public, append-only record of every version's hash, so nobody can quietly replace the code behind an existing tag.
-
-Both will be optional for `vex get`, which can always fall back to git.
+A server that keeps a copy of every published version, so a project still builds if the author deletes the repository or GitHub is unreachable, may come later. It would be checked against the checksum log, and `vex get` could always fall back to git.
 
 ## Order of work
 
@@ -135,7 +143,7 @@ Both will be optional for `vex get`, which can always fall back to git.
 2. `vex get` and `package.lock`, fetching `package:` dependencies from git. **Done.**
 3. `vex doc`, which the website reuses. **Done.**
 4. The package website, together with the UI framework, its first real package.
-5. The cache and the checksum log.
+5. The cache and the checksum log. **Done**, except running the public log.
 
 ## See also
 
