@@ -1,6 +1,6 @@
 ---
 title: vex:http
-description: API reference for vex:http, an HTTP/1.1 client over TCP and TLS, with one-off requests, a Client that keeps connections open, JSON and Codable bodies, redirects, timeouts, streamed downloads, URLs and the HttpError enum.
+description: API reference for vex:http, an HTTP/1.1 client over TCP and TLS, with one-off requests, a Client that keeps connections open, JSON and Codable bodies, redirects, timeouts, gzip responses decoded as they come, streamed downloads, URLs and the HttpError enum.
 ---
 
 `vex:http` is an HTTP/1.1 client built on [`vex:net`](/docs/stdlib/net), for calling web APIs and downloading files. Responses come back whatever their status, as in Dart's `http` package and Go's `net/http`; only failing to get one throws an [`http.HttpError`](#errors).
@@ -103,7 +103,7 @@ buy milk
 |---|---|
 | `await http.get(url, headers: [:])`, `http.head`, `http.delete` | Sends one request with a new client and gives the `Response` with its whole body |
 | `await http.post(url, body: nil, bytes: nil, headers: [:])`, `http.put`, `http.patch` | The same with a body: text in `body`, or binary in `bytes` |
-| `http.Client(timeoutMs: 30000, followRedirects: true, maxRedirects: 5, headers: [:], caFile: nil, verifyCertificate: true)` | A client that keeps connections open between requests |
+| `http.Client(timeoutMs: 30000, followRedirects: true, maxRedirects: 5, headers: [:], caFile: nil, verifyCertificate: true, decompress: true)` | A client that keeps connections open between requests; `decompress: false` turns off gzip |
 | `await c.send(request)`, `c.get(...)`, `c.post(...)` and the rest | Sends a request and gives the `Response` with its whole body, following redirects |
 | `await c.stream(request)` | Gives a `StreamedResponse` once the header has come, with the body still to read |
 | `c.close()`, `c.idleConnections` | Closes the idle connections; how many are open now |
@@ -142,6 +142,7 @@ pub struct Response {
     pub let headers = Headers()
     pub let body = Bytes()
     pub let url: string = ""
+    pub let decompressed: bool = false
     pub get isSuccess -> bool
 
     pub fn text() -> string
@@ -150,7 +151,7 @@ pub struct Response {
 }
 ```
 
-- `status` and `reason` are the status code and phrase, such as `404` and `Not Found`. `isSuccess` is true for 200 to 299. `url` is the URL the response came from, after redirects.
+- `status` and `reason` are the status code and phrase, such as `404` and `Not Found`. `isSuccess` is true for 200 to 299. `url` is the URL the response came from, after redirects. `decompressed` tells whether the body came gzipped and was decoded; see [Compression](#compression).
 - `text()` gives the body as UTF-8, with bytes that aren't UTF-8 shown as U+FFFD. `json()` reads it as a [`json.Json`](/docs/stdlib/json) of any shape, and `decode<T>()` into a [Codable](/docs/stdlib/json#codable) type, throwing `JsonError` when it doesn't fit.
 - A body ends by its `Content-Length`, by chunked transfer encoding, or when the server closes the connection. HEAD requests and 204 and 304 responses have none, and interim 1xx responses are skipped.
 
@@ -180,6 +181,7 @@ pub struct Client {
     pub let headers: [string: string] = [:]
     pub let caFile: string? = nil
     pub let verifyCertificate: bool = true
+    pub let decompress: bool = true
 
     pub async fn send(request: Request) throws(HttpError) -> Response
     pub async fn stream(request: Request) throws(HttpError) -> StreamedResponse
@@ -191,7 +193,7 @@ pub struct Client {
 
 - **Connections.** A client keeps up to 4 idle connections for each scheme, host and port until `close()`, and doesn't reuse one that has been idle for more than a minute. Requests sent at once from several tasks each get a connection of their own.
 - A kept connection is checked before it is used. When the server closed it first, a GET, HEAD, PUT, DELETE or OPTIONS request is sent again on a new connection; a POST isn't, since the server might have acted on it. Responses that say `Connection: close`, HTTP/1.0 responses and bodies that end when the connection does aren't kept.
-- `headers` go with every request; a request's own fields replace them. `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) for `https`.
+- `headers` go with every request; a request's own fields replace them. `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) for `https`. `decompress: false` stops the client asking for gzip; see [Compression](#compression).
 - `close()` closes the idle connections. Responses still being read keep theirs until they end, and later requests open new ones.
 
 ### Redirects
@@ -206,6 +208,80 @@ pub struct Client {
 
 For `send` and the functions built on it, `timeoutMs` covers the whole request: connecting, TLS, redirects and reading the body. For `stream` it covers the time until the header has come, then each wait for more of the body. 0 waits as long as the system does. [`time.timeout`](/docs/stdlib/time#timeout) around a request works too, and closes its connection when the time runs out.
 
+### Compression
+
+As Go's and Dart's clients do, a client sends `Accept-Encoding: gzip` and decodes a body that comes with `Content-Encoding: gzip`, whole or as it streams, using [`vex:compress`](/docs/stdlib/compress). Nothing in the program changes: `body`, `text()` and `json()` see the decoded bytes.
+
+```vex title="gzip.vx"
+import "vex:compress"
+import "vex:http"
+import "vex:net"
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)
+    serve(listener)
+    let url = "http://127.0.0.1:{listener.address.port}/report"
+
+    let r = try await http.get(url)                       // asks for gzip and decodes it
+    println(r.decompressed, r.body.len, r.headers["content-encoding"] ?? "-")
+
+    // Naming an encoding yourself gets the bytes as the server sent them.
+    let raw = try await http.get(url, headers: ["Accept-Encoding": "gzip"])
+    println(raw.decompressed, raw.body.len, raw.headers["content-encoding"] ?? "-")
+    println(try compress.decode(raw.body) == r.body)
+
+    let plain = http.Client(decompress: false)            // asks for nothing
+    let p = try await plain.get(url)
+    println(p.decompressed, p.body.len, p.headers["content-encoding"] ?? "-")
+    plain.close()
+    listener.close()
+}
+
+/// Answers each request with a long report, gzipped when the client asks.
+async fn serve(listener: net.Listener) {
+    for await client in listener.connections() {
+        answer(client)
+    }
+}
+
+async fn answer(client: net.Socket) {
+    try await respond(client) catch {}
+    client.close()
+}
+
+async fn respond(client: net.Socket) throws {
+    var gzip = false
+    while let line = try await client.readLine() {
+        if line.isEmpty {
+            break
+        }
+        if line.lower() == "accept-encoding: gzip" {
+            gzip = true
+        }
+    }
+    var body = "all systems normal\n".repeat(500).toBytes()
+    var fields = "Content-Type: text/plain\r\n"
+    if gzip {
+        body = compress.encode(body)
+        fields += "Content-Encoding: gzip\r\n"
+    }
+    try await client.writeString("HTTP/1.1 200 OK\r\n{fields}Content-Length: {body.len}\r\nConnection: close\r\n\r\n")
+    try await client.write(body)
+}
+```
+
+```text title="Output"
+true 9500 -
+false 80 gzip
+true
+false 9500 -
+```
+
+- A decoded response leaves `Content-Encoding` and `Content-Length` out of its headers, since they describe the bytes that came, and has `decompressed` set, on a `Response` and a `StreamedResponse` alike.
+- A request that sets its own `Accept-Encoding` or a `Range`, a HEAD request, and every request of a client made with `decompress: false` ask for nothing added, and get the body as the server sent it.
+- A gzip body that is damaged or stops early throws `decompression(error:)` with the [`CompressError`](/docs/stdlib/compress#errors), or, for a stream, ends `body` with it in `error`.
+- Only gzip is asked for: `deflate` is ambiguous in practice, and Brotli and Zstandard would add a codec to every program that sends a request.
+
 ## Streaming downloads
 
 ```vex
@@ -214,6 +290,7 @@ pub struct StreamedResponse {
     pub let reason: string
     pub let headers: Headers
     pub let url: string
+    pub let decompressed: bool = false
     pub private(set) error: HttpError? = nil
     pub get body -> Stream<Bytes>
 
@@ -306,6 +383,7 @@ pub enum HttpError {
     timeout
     protocol(reason: string)
     tooManyRedirects(url: string, limit: int)
+    decompression(error: compress.CompressError)
 }
 ```
 
@@ -317,6 +395,7 @@ pub enum HttpError {
 | `timeout` | The response didn't come within `timeoutMs` |
 | `protocol(reason:)` | The server's response breaks HTTP/1.1 |
 | `tooManyRedirects(url:, limit:)` | The server redirected more than `maxRedirects` times |
+| `decompression(error:)` | A gzip body can't be decoded, with the [`CompressError`](/docs/stdlib/compress#errors) behind it |
 
 A status such as 404 or 500 isn't an error: check `status` or `isSuccess`.
 
@@ -344,7 +423,7 @@ bad url ftp://example.com/file: the scheme ftp isn't http or https
 ## Limits
 
 - HTTP/2 and HTTP/3 aren't offered: the client speaks HTTP/1.1, which every server still accepts.
-- Responses aren't decompressed, so the client sends no `Accept-Encoding`. A server that sends gzip anyway gives the compressed bytes with their `Content-Encoding`.
+- Only gzip responses are decoded; see [Compression](#compression).
 - Cookies aren't kept between requests, proxies aren't used, and request bodies can't be streamed.
 - Status lines and header fields are limited to 1 MB a response.
 - TLS has the limits of [`vex:net`](/docs/stdlib/net#platforms-and-limits) on each system.
@@ -353,4 +432,5 @@ bad url ftp://example.com/file: the scheme ftp isn't http or https
 
 - [vex:net](/docs/stdlib/net)
 - [vex:json](/docs/stdlib/json)
+- [vex:compress](/docs/stdlib/compress)
 - [Async and streams](/docs/concurrency/async)

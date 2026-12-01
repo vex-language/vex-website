@@ -109,7 +109,7 @@ vex: https://github.com/ann/charts 0.3.1 doesn't match package.lock:
   locked hash: sha256:dec5ca3e1212fe3813333befef0032819c9efb89fbbd3482992b488e8fa8de4d
   found hash:  sha256:4180234bd43381eba19196a989f59fdca29aec1de8a500e8fa61cb2f9da58bef
 Either the files in /Users/ann/Library/Caches/vex/pkg/github.com/ann/charts@0.3.1 were changed, or tag v0.3.1 now points to other code.
-Run 'vex clean --cache' to download it again. If the tag really changed, check the new code, then remove its entry from package.lock and run 'vex get'.
+Run 'vex clean --packages' to download it again. If the tag really changed, check the new code, then remove its entry from package.lock and run 'vex get'.
 ```
 
 The hash covers every file of the package folder, by path and contents, without git's own files and symbolic links. File modes and times aren't part of it, so a version hashes the same on every system.
@@ -155,7 +155,7 @@ Each version is downloaded once, into a cache shared by every project, under `ve
 
 A version is kept as `<repository>@<version>`, such as `github.com/ann/charts@0.3.1`; local repositories go under `local/`. Set `VEX_CACHE` to use another folder: `export VEX_CACHE=/data/vex-pkg`, or `$env:VEX_CACHE = "D:\vex-pkg"` in PowerShell.
 
-- **Read-only.** Cached files can't be written, so an editor or a build can't change a dependency by accident. Remove them with [`vex clean --cache`](/docs/tools/cli#vex-clean), not by hand; projects download what they need again on their next build.
+- **Read-only.** Cached files can't be written, so an editor or a build can't change a dependency by accident. Remove them with [`vex clean --packages`](/docs/tools/cli#vex-clean), not by hand, or with plain `vex clean`, which empties the build cache too; projects download what they need again on their next build.
 - **Shared safely.** Builds running at once share the cache: one downloads a version while the others wait for it.
 - **Offline.** A build reads only `package.lock` and the cache, so a project whose packages are all cached builds with no network.
 - **Exact bytes.** Files are read from git's objects rather than a checkout, so line-ending settings can't make Windows store other bytes than macOS. Symbolic links and submodules are left out, and paths that can't be files on every system, such as two names that differ only in case, stop the download.

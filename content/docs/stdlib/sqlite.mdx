@@ -56,7 +56,7 @@ fn main() throws {
 ```
 
 <Callout type="info" title="SQLite is built in">
-SQLite's source is part of the standard library. The first build that imports `vex:sqlite`, for each compiler and target, compiles it once, which takes a few seconds, and keeps the object in the user's cache folder: `vex/build` in `~/Library/Caches` on macOS, in `$XDG_CACHE_HOME` or `~/.cache` on Linux, and in `%LocalAppData%` on Windows. Later builds link it at once.
+SQLite's source is part of the standard library. The first build that imports `vex:sqlite`, for each compiler and target, compiles it once, which takes a few seconds, and keeps the object in the build cache: `vex/build` in `~/Library/Caches` on macOS, in `$XDG_CACHE_HOME` or `~/.cache` on Linux, and in `%LocalAppData%` on Windows, or the folder `VEX_BUILD_CACHE` names. Later builds link it at once. Objects no build has used for five days, such as those of an older compiler, go on their own, and [`vex clean --build`](/docs/tools/cli#vex-clean) empties the cache.
 </Callout>
 
 ## Summary

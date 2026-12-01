@@ -3,7 +3,7 @@ title: vex:random
 description: API reference for vex:random, which rolls numbers from ranges, picks and shuffles list items, and gives the same values every run from a seeded generator.
 ---
 
-`vex:random` makes random numbers, picks items and shuffles lists. Its functions draw from a generator the operating system seeds, one for each isolate, so each run gives different values. A [`Random`](#random) made with a seed gives the same values in the same order on every run, for tests and replays.
+`vex:random` makes random numbers, picks items and shuffles lists. Its functions draw from a generator the operating system seeds, one for each isolate, so each run gives different values. On a [microcontroller](/docs/tools/microcontrollers), where there is no operating system, the board seeds it: the RP2040 from its ring oscillator. A [`Random`](#random) made with a seed gives the same values in the same order on every run, for tests and replays.
 
 ```vex title="dice.vx"
 import "vex:random"
