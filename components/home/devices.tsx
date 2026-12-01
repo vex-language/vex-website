@@ -32,7 +32,7 @@ const steps: StatusItem[] = [
     title: 'Flash and drive the chip',
     detail: (
       <>
-        vex flash copies a program to the board over USB and vex monitor shows its console; registers, pins and interrupts are awaited from Vex.{' '}
+        vex flash copies a program to the board over USB and vex monitor shows its console; pins, the ADC, PWM, console input and interrupts are driven from Vex.{' '}
         <Link href="/docs/stdlib/rp2040" className="text-ocean underline-offset-4 hover:underline dark:text-blue-400">
           vex:rp2040
         </Link>
@@ -63,7 +63,7 @@ export function Devices() {
     <Section
       eyebrow="Devices and IoT"
       title="From the phone to the sensor"
-      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks, and an experimental build runs it on the Pico's microcontroller, flashed from vex, with its pins and interrupts."
+      sub="Native code with no VM and binaries under 100 KB suits small boards. Vex already runs on the Raspberry Pi with its pins, buses and networks, and an experimental build runs it on the Pico's microcontroller, flashed from vex, with its pins, analog inputs, PWM and interrupts."
       action={{ label: 'See Phase 9 on the roadmap', href: '/roadmap#phase-9' }}
     >
       <Reveal className="mb-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -1972,7 +1972,7 @@ fn main() {
 }
 ```
 
-Commit `package.lock`: builds use exactly the versions it lists, and stop when a package's files don't match their hash. Downloads are kept in a shared, read-only cache, so a project whose packages are cached builds offline; `vex clean --cache` empties it.
+Commit `package.lock`: builds use exactly the versions it lists, and stop when a package's files don't match their hash. Downloads are kept in a shared, read-only cache, so a project whose packages are cached builds offline; `vex clean --packages` empties it.
 
 More: [Modules](/docs/projects/modules), [Packages](/docs/projects/packages), [Standard library](/docs/stdlib).
 

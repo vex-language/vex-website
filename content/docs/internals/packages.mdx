@@ -15,7 +15,7 @@ For the practical view, see [Packages](/docs/projects/packages) and [Modules](/d
 | `vex:` standard library imports | Built |
 | `package.toml` with `[package]`, `[c]` and `[dependencies]` | Built |
 | `package:` imports | Built |
-| `vex get`, `package.lock`, content hashes, the read-only package cache, `vex clean --cache` | Built |
+| `vex get`, `package.lock`, content hashes, the read-only package cache, `vex clean --packages` | Built |
 | Checksum log: client checks in `vex get` and a reference server | Built; no public log runs yet |
 | `vex doc` | Built |
 | `[dev-dependencies]` | Accepted and skipped |
@@ -86,7 +86,7 @@ The hash in `package.lock` is `sha256:` followed by the SHA-256 of a list of eac
 
 Downloads go into one read-only cache shared by all projects, `<repository>[/<path>]@<version>` under `vex/pkg` in the system's cache folder, where the repository is written without its scheme, as in `github.com/ann/charts`, and local repositories go under `local/`. `VEX_CACHE` names another folder. Next to each folder, `<folder>.info` holds the commit and hash recorded at download and `<folder>.lock` is the download lock.
 
-- **Read-only.** Files are written with mode 0444 (0555 when git marks them executable) and folders 0555, so nothing changes a dependency by accident; `vex clean --cache` removes them. Windows gets the read-only flag on files only.
+- **Read-only.** Files are written with mode 0444 (0555 when git marks them executable) and folders 0555, so nothing changes a dependency by accident; `vex clean --packages` removes them. Windows gets the read-only flag on files only.
 - **Parallel builds.** A download holds an OS file lock (`flock` on Unix, `LockFileEx` on Windows) while others wait. Files go into a temporary folder that is renamed into place, and `.info` is written last, so a folder without it, left by a stopped build, is downloaded again. Readers that find `.info` need no lock.
 - **Exact bytes.** Files are read from git's objects (`git ls-tree` and `git cat-file --batch` on a shallow bare clone) rather than a checkout, so `core.autocrlf` and `.gitattributes` can't change them. Paths that can't be files on every system stop the download: names that differ only in case, `..`, `.git`, Windows device names and characters Windows forbids.
 
