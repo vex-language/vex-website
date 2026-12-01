@@ -1,11 +1,71 @@
 ---
 title: Editor setup
-description: The vex lsp language server, what it does in an editor, how projects and single files are checked, setting it up in Neovim and Helix, and formatting on save.
+description: The Vex extension for VS Code, the vex lsp language server, what it does in an editor, how projects and single files are checked, setting it up in Neovim and Helix, and formatting on save.
 ---
 
-`vex lsp` is the Vex language server. An editor starts it and talks to it over standard input and output with the Language Server Protocol, so one server works in every editor that speaks the protocol. It comes with `vex`; there is nothing else to install.
+`vex lsp` is the Vex language server. An editor starts it and talks to it over standard input and output with the Language Server Protocol, so one server works in every editor that speaks the protocol. It comes with `vex`. In VS Code, the Vex extension starts it for you, and adds highlighting, run buttons, tasks and a test explorer; other editors are pointed at it by hand.
 
-## What it does
+## VS Code
+
+The Vex extension for VS Code adds everything below with no setup:
+
+- Highlighting of `.vx` files, including `{interpolation}` in strings, multi-line and raw strings, and `///` doc comments with `[references]`.
+- The language server, `vex lsp`, with format on save turned on for Vex files.
+- A **Run** button in the editor title, which runs the file's project, or the file when it has no `package.toml`, with `vex run`.
+- Tasks for `vex build`, `vex run` and `vex test` (**Terminal > Run Task**), with compiler errors in the Problems view.
+- A test explorer that lists the `test "name" { }` blocks of the workspace and runs a file's tests, or a single test, with `vex test`.
+- Snippets for `fn`, `struct`, `enum`, `interface`, `match`, `test`, `async fn`, `if let`, `guard`, `extern fn`, `extern struct` and more.
+
+### Installing it
+
+The extension isn't on the Marketplace yet. Build it from the `editors/vscode` folder of the [vex-lang repository](https://github.com/vex-language/vex-lang), which needs Node.js, and install the package it writes:
+
+```sh
+cd editors/vscode
+npm install
+npm run package
+code --install-extension vex-0.1.0.vsix
+```
+
+It needs VS Code 1.91 or later, and `vex` on the `PATH`, or the `vex.path` setting.
+
+### Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `vex.path` | `""` | The `vex` executable; when empty, `vex` is looked up on the `PATH` |
+| `vex.server.enabled` | `true` | Starts the language server |
+| `vex.test.enabled` | `true` | Lists tests in the Testing view |
+
+The extension turns on `editor.formatOnSave` for Vex files. To turn it off, set it to `false` under `"[vex]"` in your settings:
+
+```json title="settings.json"
+{
+  "[vex]": {
+    "editor.formatOnSave": false
+  }
+}
+```
+
+A task runs `vex build`, `vex run` or `vex test` on a file or folder, the workspace folder by default, and its `$vex` problem matcher reads the compiler's errors:
+
+```json title=".vscode/tasks.json"
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "type": "vex",
+      "command": "build",
+      "target": "app",
+      "args": ["--debug"]
+    }
+  ]
+}
+```
+
+The extension also has a **Debug** button and a `vex` launch configuration, which start `vex dap`, the debug adapter. That command isn't in `vex` yet, so debug from a terminal with lldb or gdb for now; see [Debugging](/docs/tools/debugging).
+
+## What the language server does
 
 | Feature | What you see |
 |---|---|
@@ -21,7 +81,7 @@ description: The vex lsp language server, what it does in an editor, how project
 
 A file inside a folder with a `package.toml` is checked with its whole project, its modules and its packages, as `vex check` would. Any other `.vx` file is checked on its own, like a single file given to `vex run`.
 
-## Setting it up
+## Other editors
 
 Point the editor at the command `vex lsp` for files ending in `.vx`. `vex` must be on the `PATH` the editor sees; otherwise give its full path.
 
@@ -56,13 +116,15 @@ Point the editor at the command `vex lsp` for files ending in `.vx`. `vex` must 
 
 Any other editor with a Language Server Protocol client works the same way: run `vex lsp` for `.vx` files.
 
-<Callout type="info" title="Editor plugins">
-VS Code and JetBrains plugins, with highlighting, run and debug buttons and a test explorer, are on the [roadmap](/roadmap). Until then, Swift highlighting is a reasonable stand-in, since the two languages look alike.
+<Callout type="info" title="JetBrains">
+A JetBrains plugin for IntelliJ IDEA, Android Studio and CLion is on the [roadmap](/roadmap).
 </Callout>
 
 ## Format on save
 
 The server formats a whole document when the editor asks, the same way `vex fmt` does. A document with syntax errors is left as it is, so saving a half-written file never mangles it.
+
+In VS Code the extension turns it on. In other editors:
 
 <Tabs items={['Neovim', 'Helix']}>
   <Tab value="Neovim">

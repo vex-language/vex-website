@@ -1,6 +1,6 @@
 ---
 title: Cross builds
-description: Building for another system with vex build --target, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+description: Building for another system with vex build --target, the targets Vex supports, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
 ---
 
 `vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
@@ -21,6 +21,7 @@ The program is the same Vex code: `os.target`, `os.arch`, the branches of [platf
 |---|---|---|
 | `linux-x64` | Linux on x86-64 | clang, lld and a Linux sysroot |
 | `linux-arm64` | Linux on 64-bit ARM, such as a Raspberry Pi 4 or 5 | clang, lld and a Linux sysroot |
+| `linux-armv7` | Linux on 32-bit ARM with hardware floating point, such as a Raspberry Pi 2 or later running a 32-bit system | clang, lld and a Linux sysroot |
 | `macos-arm64` | macOS on Apple silicon | A Mac with the Command Line Tools |
 | `macos-x64` | macOS on Intel | A Mac with the Command Line Tools |
 | `windows-x64` | Windows on x86-64 | `CC` set to the clang of LLVM-MinGW |
@@ -30,10 +31,8 @@ Without `--target`, the program is built for the system `vex` runs on. `--target
 An unknown target is a usage error, with exit status 2:
 
 ```text
-vex: unknown target "ios"; use linux-x64, linux-arm64, macos-arm64, macos-x64, windows-x64
+vex: unknown target "ios"; use linux-x64, linux-arm64, linux-armv7, macos-arm64, macos-x64, windows-x64
 ```
-
-`linux-armv7`, 32-bit ARM, isn't supported yet: async functions and generators need a stack switch for it.
 
 ## Linux targets
 
@@ -48,6 +47,7 @@ Name the sysroot with `--sysroot`, or with an environment variable so every buil
 | Target | Variable |
 |---|---|
 | `linux-arm64` | `VEX_SYSROOT_LINUX_ARM64` |
+| `linux-armv7` | `VEX_SYSROOT_LINUX_ARMV7` |
 | `linux-x64` | `VEX_SYSROOT_LINUX_X64` |
 
 ```sh
@@ -78,7 +78,7 @@ Unpacking openssl-dev-3.5.9-r1.apk
 Unpacking openssl-libs-static-3.5.9-r1.apk
 ```
 
-It needs `curl` and `tar`, and takes `linux-arm64` or `linux-x64`.
+It needs `curl` and `tar`, and takes `linux-arm64`, `linux-armv7` or `linux-x64`.
 
 ### clang and lld
 
@@ -89,6 +89,26 @@ brew install lld
 ```
 
 On Linux, install `clang` and `lld` from the system's packages. `CC` picks another clang, as for every build; see [Environment variables](/docs/tools/cli#environment-variables).
+
+### 32-bit ARM
+
+`linux-armv7` builds for ARMv7-A with VFPv3 floating point and the hard-float ABI, which covers a Raspberry Pi 2 or later running a 32-bit system:
+
+```sh
+tools/sysroot.sh linux-armv7 ~/sysroots/linux-armv7
+vex build --target linux-armv7 --sysroot ~/sysroots/linux-armv7 app.vx
+```
+
+```text title="Output"
+Built app for linux-armv7
+```
+
+Programs behave as they do on 64-bit systems: `int` is still 64 bits, and async functions, generators, isolates and channels all work, with `os.arch == .armv7`. What differs is cost and room:
+
+- Arithmetic on `int` takes two registers, so it is slower, and division more so.
+- A program has about 3 GB of addresses, so one string or list holds at most 2 GB, and a larger one stops with out of memory.
+- Each waiting task keeps 256 KB of addresses for its stack, which allows thousands of tasks at once rather than hundreds of thousands.
+- The collector reads the stack 4 bytes at a time, so a number that happens to look like an address keeps an object alive more often than on 64-bit systems.
 
 ## Mac targets
 
