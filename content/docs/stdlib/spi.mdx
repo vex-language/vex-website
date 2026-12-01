@@ -1,0 +1,89 @@
+---
+title: vex:spi
+description: API reference for vex:spi, which talks to displays, converters, radios and other chips on an SPI bus of a Linux board such as the Raspberry Pi, with full-duplex transfers, modes 0 to 3 and the clock speed.
+---
+
+`vex:spi` talks to displays, analog-to-digital converters, radios and other chips on an SPI bus of a Linux board, such as the Raspberry Pi. A device is a spidev file such as `/dev/spidev0.0`: bus 0, chip select 0. It needs no library, and no root once the user is in the `spi` group.
+
+```vex title="adc.vx"
+import "vex:spi"
+
+fn main() throws {
+    // An MCP3008 converter on chip select 0, read on channel 0.
+    let adc = try spi.Device.open(bus: 0, chipSelect: 0, mode: 0, speedHz: 1350000)
+    defer { adc.close() }
+
+    let reply = try adc.transfer(Bytes([0x01, 0x80, 0x00]))
+    let value = (reply[1] & 0x03) << 8 | reply[2]
+    println("channel 0: {value} of 1023")
+}
+```
+
+Build it for the board with `vex build --target linux-arm64`, or build, copy and run it in one step with [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board). On a Raspberry Pi, turn the bus on with `raspi-config` first.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `spi.Device.open(bus: 0, chipSelect: 0, mode: 0, speedHz: 1000000, bitsPerWord: 8, lsbFirst: false)` | Opens `/dev/spidevB.C` |
+| `spi.Device.openPath(path, mode: 0, speedHz: 1000000, bitsPerWord: 8, lsbFirst: false)` | Opens another spidev file with the same settings |
+| `device.transfer(data)` | Sends `data` while reading as many bytes, which it returns |
+| `device.write(data)` | Sends `data`, dropping what comes back |
+| `device.read(count)` | Reads `count` bytes while sending zeros |
+| `device.close()` | Gives the device back |
+
+## Devices
+
+```vex
+pub struct Device {
+    pub let path: string
+    pub let mode: int
+    pub let speedHz: int
+    pub let bitsPerWord: int
+
+    pub static fn open(bus: int = 0, chipSelect: int = 0, mode: int = 0, speedHz: int = 1000000, bitsPerWord: int = 8, lsbFirst: bool = false) throws -> Device
+    pub static fn openPath(path: string, mode: int = 0, speedHz: int = 1000000, bitsPerWord: int = 8, lsbFirst: bool = false) throws -> Device
+    pub fn transfer(data: Bytes) throws -> Bytes
+    pub fn write(data: Bytes) throws
+    pub fn read(count: int) throws -> Bytes
+    pub fn close()
+}
+```
+
+- `mode` is 0 to 3: the clock's idle level and the edge data is read on, as the chip's datasheet gives it.
+- `speedHz` is the clock speed. The chip's datasheet gives the highest it takes; the board may round it down.
+- Words are `bitsPerWord` bits, usually 8, sent most significant bit first unless `lsbFirst`.
+- SPI always moves data both ways at once, so `transfer` returns as many bytes as it sends. `write` is a transfer that drops what comes back, and `read` one that sends zeros.
+
+## Errors
+
+Arguments out of range throw before the device is opened, so they show on any system:
+
+```vex title="mode.vx"
+import "vex:spi"
+
+fn main() {
+    let adc = try spi.Device.open(bus: 0, chipSelect: 0, mode: 4) catch e {
+        println(e.message)
+        return
+    }
+    adc.close()
+}
+```
+
+```text title="Output"
+the SPI mode is 0 to 3, not 4
+```
+
+Calls that touch the device throw an `Error` naming the device file and the reason, such as `Permission denied (add the user to the spi group, or run as root)`.
+
+## On other systems
+
+On macOS and Windows, programs that import `vex:spi` build and run, and opening a device throws `SPI needs Linux`, so code for a board can be checked on a laptop. Linux has no simulated SPI bus, so CI tests the module's encoding only.
+
+## See also
+
+- [vex:i2c](/docs/stdlib/i2c) and [vex:serial](/docs/stdlib/serial)
+- [vex:gpio](/docs/stdlib/gpio)
+- [Bytes](/docs/language/bytes)
+- [Cross builds](/docs/tools/cross-builds)

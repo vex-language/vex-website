@@ -1,0 +1,135 @@
+---
+title: vex:serial
+description: API reference for vex:serial, which reads and writes serial ports such as USB adapters, Arduinos and GPS modules on Linux and macOS, with async reads and writes, lines and streams, port settings, and pseudo-terminals for tests.
+---
+
+`vex:serial` reads and writes serial ports, such as USB serial adapters, Arduinos and GPS modules, on Linux and macOS. Reading and writing wait without blocking: other tasks and timers keep running until bytes arrive or the port takes more. It needs no library, and on Linux no root once the user is in the `dialout` group.
+
+```vex title="gps.vx"
+import "vex:serial"
+
+async fn main() throws {
+    let gps = try serial.Port.open("/dev/ttyUSB0", baud: 9600)
+    defer { gps.close() }
+
+    while let line = try await gps.readLine() {
+        if line.startsWith("$GPGGA") {
+            println(line)
+        }
+    }
+}
+```
+
+On macOS a USB adapter shows up as a path such as `/dev/cu.usbserial-1410`; `serial.ports()` lists the ports the system shows.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `serial.Port.open(path, baud: 9600, dataBits: 8, parity: .none, stopBits: 1, flowControl: .none)` | Opens a port in raw mode |
+| `await port.read(max: 4096)`, `await port.readLine()` | The bytes that have arrived; the next line |
+| `port.incoming()` | A `Stream<Bytes>` of what arrives |
+| `await port.write(data)`, `await port.writeString(text)` | Writes bytes or text |
+| `port.drain()` | Waits until everything written has left the port |
+| `port.close()` | Gives the port back |
+| `serial.ports()` | The paths of the ports the system shows |
+| `serial.openPseudoTerminal()` | A pair of connected ports, for tests and emulators |
+
+## Ports
+
+```vex
+pub enum Parity: int { none = 0, even, odd }
+pub enum FlowControl: int { none = 0, hardware, software }
+
+pub struct Port {
+    pub let path: string
+    pub let baud: int
+
+    pub static fn open(path: string, baud: int = 9600, dataBits: int = 8, parity: Parity = .none, stopBits: int = 1, flowControl: FlowControl = .none) throws -> Port
+    pub async fn read(max: int = 4096) throws -> Bytes
+    pub async fn readLine() throws -> string?
+    pub async fn incoming() -> Stream<Bytes>
+    pub async fn write(data: Bytes) throws
+    pub async fn writeString(text: string) throws
+    pub fn drain() throws
+    pub fn close()
+}
+```
+
+- `open` sets the port to raw mode, so bytes pass through unchanged. The defaults, 9600 baud, 8 data bits, no parity and 1 stop bit (8N1), suit most devices. `dataBits` is 5 to 8 and `stopBits` 1 or 2.
+- `flowControl` is `hardware` for the RTS and CTS lines, or `software` for the XON and XOFF characters.
+- Linux takes the standard speeds from 50 to 4000000 baud. macOS takes any speed the adapter supports.
+- `read` gives the bytes that have arrived, waiting for at least one, and empty bytes once the other end has gone, such as a USB adapter unplugged. `readLine` gives the next line without its `\n` or `\r\n`, and `nil` once the other end has gone.
+- `incoming()` gives a [stream](/docs/concurrency/async#streams) of what arrives, for `for await`. It ends when the port closes, the other end goes or reading fails.
+- `write` waits while the port's buffer is full. `drain()` waits until the bytes have left the port, blocking the program while it waits.
+
+## Pseudo-terminals
+
+```vex
+pub struct PseudoTerminal {
+    pub let port: Port
+    pub let path: string
+}
+
+pub fn openPseudoTerminal() throws -> PseudoTerminal
+```
+
+A pseudo-terminal is a pair of connected ports. This program uses `port`, and another program, or `serial.Port.open`, opens `path` as if it were a serial port. It tests serial code without hardware, or lets a program pretend to be a device:
+
+```vex title="loopback.vx"
+import "vex:serial"
+
+async fn main() throws {
+    let pty = try serial.openPseudoTerminal()
+    let device = try serial.Port.open(pty.path, baud: 115200)   // the side a program would open
+
+    try await device.writeString("AT\r\n")
+    println(try await pty.port.readLine() ?? "gone")
+    try await pty.port.writeString("OK\r\n")
+    println(try await device.readLine() ?? "gone")
+
+    device.close()
+    pty.port.close()
+}
+```
+
+```text title="Output"
+AT
+OK
+```
+
+## Errors
+
+Settings out of range throw before the port is opened:
+
+```vex title="settings.vx"
+import "vex:serial"
+
+fn main() {
+    let port = try serial.Port.open("/dev/ttyUSB0", dataBits: 9) catch e {
+        println(e.message)
+        return
+    }
+    port.close()
+}
+```
+
+```text title="Output"
+a character is 5 to 8 data bits, not 9
+```
+
+Calls that touch the port throw an `Error` naming the port and the reason, with a hint for the usual ones:
+
+- `Permission denied (add the user to the dialout group, or run as root)`
+- `(another program has the port open)`, after the system's reason, when the port is busy
+
+## On other systems
+
+Windows has no termios, so on Windows programs that import `vex:serial` build and run, and opening a port throws `serial ports need Linux or macOS`.
+
+## See also
+
+- [vex:i2c](/docs/stdlib/i2c) and [vex:spi](/docs/stdlib/spi)
+- [vex:gpio](/docs/stdlib/gpio)
+- [Async and streams](/docs/concurrency/async)
+- [Cross builds](/docs/tools/cross-builds)
