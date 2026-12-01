@@ -507,7 +507,7 @@ Hello World él H
 ["line1", "line2", "line3"] ["a", "", "b"] []
 ```
 
-- `substring(from, to)` needs `0 <= from <= to <= len`. Anything else stops the program: `substring(2, 10) is out of range for a string of length 5`. A range slice that reaches outside the string stops it too: `range 2..10 is out of range for a string of length 5`.
+- `substring(from, to)` needs `0 <= from` and `to <= len`, and gives `""` when `from` is after `to`. Anything else stops the program: `substring(2, 10) is out of range for a string of length 5`. A range slice that reaches outside the string stops it too: `range 2..10 is out of range for a string of length 5`.
 - `split` keeps empty pieces, so a separator at either end gives an empty string there, and splitting `""` gives `[""]`. An empty separator stops the program: `split separator can't be empty`.
 - With `limit` above 0, as in Kotlin, `split` gives at most that many pieces, the last holding the rest. A `limit` of 0, the default, means no limit; a negative one stops the program.
 - `lines()` drops one final line ending, so `"a\n"` gives `["a"]`, and `""` gives `[]`.

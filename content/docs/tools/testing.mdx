@@ -1,6 +1,6 @@
 ---
 title: Testing
-description: Writing test blocks and _test.vx files, checking values with expect, running them with vex test and -filter, the exact output format, how each test runs in its own process, and the compile errors for misuse.
+description: Writing test blocks and _test.vx files, checking values with expect, running them with vex test, -filter and -timeout, the exact output format, how each test runs in its own process, and the compile errors for misuse.
 ---
 
 Tests are part of the language. A `test` block names a test and holds its code, `expect` checks a condition, and `vex test` builds and runs every test of a project or a file. Other builds, `vex run`, `vex build` and `vex emit-c`, leave tests out, so they cost nothing in the program you ship.
@@ -286,6 +286,7 @@ Tests run in the order they appear, file by file, in the order the files are rea
 | Flag | Effect |
 |---|---|
 | `-filter text` | Run only the tests whose names contain `text`. The match is exact and case-sensitive |
+| `-timeout seconds` | Fail a test that runs longer than this many seconds (default 30). A whole number of at least 1 |
 | `--debug` | Compile the tests without optimizations and with debug information (`-O0 -g`) |
 | `--sanitize=list` | Build in sanitizers: `address`, `undefined` and `thread`, comma-separated |
 
@@ -330,6 +331,7 @@ File names in the output are shown as they are reached from the target, so runni
 | `  error: message` | An error passed up out of a `throws` test |
 | `  stopped with exit status n` | The test ended the process, for example with `os.exit(n)`, without another failure |
 | `  crashed with signal n` | The test's process was killed by a signal, for example from C code |
+| `  timed out after n seconds` | The test ran longer than `-timeout` allows, and was stopped |
 | `n tests: p passed, f failed` | The summary, after a blank line. It says `1 test` for one |
 | `no tests` | The program has no tests. Exit status 0 |
 | `no tests match 'text'` | `-filter` matched no test. Exit status 1 |
@@ -337,6 +339,22 @@ File names in the output are shown as they are reached from the target, so runni
 A runtime error in a test, such as an index out of range, a failed `assert` or a `panic`, prints the test's `✗` line, then the usual runtime error message on standard error, in the format of [Runtime errors](/docs/tools/runtime-errors), with a [stack trace](/docs/tools/runtime-errors#stack-traces) that ends at the test, shown as `test "name"`.
 
 Compile errors and [warnings](/docs/tools/compile-errors#warnings) are printed before anything runs, as for `vex run`. With compile errors, no test runs.
+
+## Time limit
+
+A test that runs longer than 30 seconds, such as one stuck in a loop, is stopped and fails; the others still run. `-timeout` sets another limit in seconds:
+
+```sh
+vex test -timeout 1
+```
+
+```text title="Output"
+✓ fast
+✗ spins
+  timed out after 1 second
+
+2 tests: 1 passed, 1 failed
+```
 
 ## Each test runs in its own process
 
@@ -432,7 +450,7 @@ A future that can fail needs `try run(...)` in a `throws` test. After the test's
 |---|---|
 | 0 | Every test that ran passed, or the program has no tests |
 | 1 | A test failed, `-filter` matched no test, or the tests didn't compile |
-| 2 | A usage error, such as an unknown flag, `-filter` without a value or more than one target |
+| 2 | A usage error, such as an unknown flag, `-filter` or `-timeout` without a value, a `-timeout` that isn't a whole number of seconds, or more than one target |
 
 ## Compile errors
 

@@ -1,9 +1,9 @@
 ---
 title: C interop
-description: Calling C functions from Vex with extern fn, passing C pointers, callbacks and sized numbers, exporting Vex functions to C, and building C code with the [c] section of package.toml, including code for one system only.
+description: Calling C functions from Vex with extern fn, variadic functions, sized numbers, C pointers, structs, enums, unions, bitfields and constants, reading C memory with Pointer<T>, passing Bytes and strings without a copy, callbacks, exporting Vex functions to C, and building C code with the [c] section of package.toml, including code for one system only.
 ---
 
-Vex compiles to C, so calling C costs nothing extra: an `extern fn` call is a direct C call. You declare the C function with a Vex signature, and the compiler converts strings and other values at the boundary. No header file and no binding generator are needed.
+Vex compiles to C, so calling C costs nothing extra: an `extern fn` call is a direct C call. You declare the C function with a Vex signature, and the compiler converts strings and other values at the boundary. No header file and no binding generator are needed for functions; C structs, unions and enums are declared in Vex the same way, and only constants read from a header need it listed.
 
 This is also how the standard library is built: `vex:math` is mostly `pub extern fn` declarations of C's math functions.
 
@@ -53,13 +53,17 @@ The compiler writes the C declaration from the Vex signature, and calls the C fu
 | `int` | `int64_t` | `long` on 64-bit systems, not `int` |
 | `float` | `double` | |
 | `bool` | `bool` | from `<stdbool.h>` |
-| `string` | `const char *` | a NUL-terminated copy, valid during the call |
+| `string` | `const char *` | NUL-terminated and valid during the call; see [Strings](#strings) |
 | `string?` | `const char *` | `nil` is `NULL` |
 | `int8`, `int16`, `int32`, `int64` | `int8_t` ... `int64_t` | `int` in Vex code |
 | `uint8`, `uint16`, `uint32`, `uint64` | `uint8_t` ... `uint64_t` | `int` in Vex code |
 | `float32`, `float64` | `float`, `double` | `float` in Vex code |
 | an `extern type`, such as `Db` | `void *` | any C pointer |
 | `Db?` | `void *` | `nil` is `NULL` |
+| `Pointer<int32>` and the like | `int32_t *` | `Pointer<int32>?` may be `NULL`; see [C memory](#c-memory-pointert) |
+| `Bytes`, `Bytes?` | two parameters: `uint8_t *` and `int64_t` | the bytes themselves and their count, without a copy; see [Bytes](#bytes) |
+| an `extern struct` or `extern union`, such as `Point` | the C struct or union, by value | see [C structs](#c-structs) |
+| an `extern enum`, such as `Mode` | its raw value, `int32_t` unless it names another C integer | see [C enums](#c-enums) |
 | `fn(...)` parameter | two parameters: a function pointer and its `void *` context | see [Callbacks](#callbacks) |
 | no result | `void` | |
 
@@ -67,14 +71,15 @@ Results convert the other way:
 
 - A `string` result is copied into a new Vex string. `NULL` gives `""`.
 - A `string?` result is copied too. `NULL` gives `nil`.
-- A `Db?` result is `nil` when C returns `NULL`.
+- A `Db?` or `Pointer<int32>?` result is `nil` when C returns `NULL`.
 - A sized number result becomes an `int` or `float`.
+- An extern enum result that is no case's value stops the program, unless the result is optional, such as `Mode?`, which gives `nil`.
 
-Other types can't cross. Structs, lists, maps, enums, `int?` and `float?` are compile errors in an extern signature. To pass structured data, pass a handle, or pass the fields one by one.
+Other types can't cross. Vex structs and enums, lists, maps, `int?`, `float?` and `Point?` are compile errors in an extern signature. To pass structured data, declare an [extern struct](#c-structs), pass a handle, or pass the fields one by one.
 
 ### Sized numbers
 
-Vex has one `int` and one `float`. The sized types `int8` to `int64`, `uint8` to `uint64`, `float32` and `float64` exist only in `extern fn` and `export fn` signatures, so you can match C's types exactly. In the function's Vex code and at its call sites, they are plain `int` and `float`.
+Vex has one `int` and one `float`. The sized types `int8` to `int64`, `uint8` to `uint64`, `float32` and `float64` exist only in `extern fn` and `export fn` signatures and in the fields of extern structs and unions, so you can match C's types exactly. In the function's Vex code and at its call sites, they are plain `int` and `float`.
 
 Conversion happens at the call, like a C cast:
 
@@ -90,17 +95,58 @@ Vex's `int` is C's `int64_t`. A C function that returns `int` must be declared w
 
 ### Strings
 
-A Vex string is a length and a pointer, without a NUL terminator. When it goes to C, Vex makes a NUL-terminated copy:
+A Vex string is a length and a pointer to UTF-8 bytes. When it goes to C, C gets a NUL-terminated `const char *`:
 
-- The copy is valid **during the call only**. It lives in memory the Vex garbage collector manages. If C keeps the pointer after it returns, C must copy the text first (for example with `strdup`).
+- When a NUL already follows the string's bytes, as it does for literals in optimized builds and for most strings a program makes, C gets the string's own bytes, without a copy. Otherwise Vex passes a NUL-terminated copy.
+- Either way, the pointer is valid **during the call only**. If C keeps it after it returns, C must copy the text first (for example with `strdup`).
+- C must not write to the string: treat it as `const char *`.
 - A string that contains a NUL character (`"a\u{0}b"`) looks shorter to C: `strlen` gives 1.
-- C must not write to the string.
 
-When a string comes back from C, Vex copies it and never frees the original. If C allocated it, C still owns it: free it with another C function, or return pointers to memory that C keeps anyway.
+When a string comes back from C as `string`, Vex copies it and never frees the original. If C allocated it with `malloc`, return a `Pointer<uint8>` instead, take `copyString()` and `free()` the pointer. A string C keeps unchanged, such as a library's version, can be read without a copy with `borrowString()`. See [C strings](#c-strings).
 
 ### Fast math
 
 Calls to well-known C math functions compile to the C compiler's built-ins, so they can become single CPU instructions. This happens for an `extern fn` whose parameters and result are all `float`, without sized types, and whose C name is one of: `sqrt`, `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `sinh`, `cosh`, `tanh`, `exp`, `exp2`, `log`, `log2`, `log10`, `floor`, `ceil`, `round`, `trunc`, `fabs` (one argument) or `pow`, `atan2`, `hypot`, `fmod`, `fmin`, `fmax` (two arguments).
+
+## Variadic functions
+
+A C function that takes `...`, such as `printf` or `open`, is declared with `...` after its last parameter, as in its C prototype:
+
+```vex title="printf.vx"
+extern fn printf(format: string, ...) -> int32
+
+fn main() {
+    let n = printf("%s has %lld items, %.1f%% left\n", "cart", 3, 12.5)
+    printf("printed %lld bytes, done: %d\n", n, true)
+}
+```
+
+```text title="Output"
+cart has 3 items, 12.5% left
+printed 29 bytes, done: 1
+```
+
+The arguments after the declared parameters are passed with C's default argument promotions:
+
+| Vex | Passed through `...` as |
+|---|---|
+| `int` | `long long`, so read it with `%lld` |
+| `float` | `double` |
+| `bool` | `int` |
+| `string`, `string?` | `const char *`, as for parameters |
+| an extern type, a `Pointer<T>` | a pointer |
+
+```vex
+extern fn open(path: string, flags: int32, ...) -> int32
+
+let fd = open("log.txt", 0x41, 0o644)        // O_WRONLY | O_CREAT on Linux
+```
+
+- C can't check what it reads through `...`: the format or the count must match the arguments, as in C. A C function that reads an `int` where Vex passed an `int` gets its low 32 bits, on every system Vex supports.
+- A function with `...` needs at least one parameter before it: `a C function with '...' needs a parameter before it`.
+- It can only be called, not used as a value: `'printf' takes '...', so it can only be called`. Wrap it in a closure with fixed parameters to pass it around.
+- Extern structs, unions, lists and other Vex values can't go through `...`: `P is an extern struct, so it can't be passed through '...'`. Declare them as parameters before `...` instead.
+- Only `extern fn` can take `...`. Vex functions take a list instead.
 
 ## C pointers: extern types
 
@@ -117,6 +163,345 @@ extern fn db_close(db: Db)
 - Handles can't be created in Vex: `Db is a C type, so it can't be created in Vex`. Get one from an extern function.
 - Vex never frees what a handle points to, and the garbage collector doesn't know about it. Call the C function that frees it when you are done.
 - Handles can't cross between isolates.
+
+For memory whose contents Vex reads and writes, such as a buffer of numbers, use [`Pointer<T>`](#c-memory-pointert) instead.
+
+## C structs
+
+`extern struct` declares a struct laid out as in C, so its values can be passed to and returned from C functions by value. Only the order and types of the fields must match the C struct; the names are Vex's own.
+
+<Files>
+  <Folder name="shapes" defaultOpen>
+    <File name="package.toml" />
+    <File name="main.vx" />
+    <Folder name="native" defaultOpen>
+      <File name="shapes.c" />
+    </Folder>
+  </Folder>
+</Files>
+
+```c title="native/shapes.c"
+#include <stdint.h>
+
+typedef struct { int32_t x, y; } Point;
+typedef struct { Point origin, size; } Rect;
+typedef struct { uint8_t rgba[4]; float weight; } Pixel;
+
+Rect rect_inset(Rect r, int32_t by) {
+    r.origin.x += by;
+    r.origin.y += by;
+    r.size.x -= 2 * by;
+    r.size.y -= 2 * by;
+    return r;
+}
+
+Pixel pixel_dim(Pixel p) {
+    for (int i = 0; i < 3; i++) p.rgba[i] /= 2;
+    p.weight *= 0.5f;
+    return p;
+}
+```
+
+```vex title="main.vx"
+extern struct Point {
+    x: int32
+    y: int32
+
+    fn area() -> int => x * y
+}
+
+extern struct Rect {
+    origin: Point
+    size: Point
+}
+
+extern struct Pixel {
+    rgba: [4 of uint8]
+    weight: float32
+}
+
+extern fn rect_inset(r: Rect, by: int32) -> Rect
+extern fn pixel_dim(p: Pixel) -> Pixel
+
+fn main() {
+    let r = Rect(size: Point(x: 10, y: 6))
+    let inner = rect_inset(r, 2)
+    println(inner)
+    println(inner.size.area(), inner.size == Point(x: 6, y: 2))
+    println(r.origin)
+
+    let p = pixel_dim(Pixel(rgba: [255, 128, 0, 255], weight: 1.0))
+    println(p.rgba, p.weight)
+}
+```
+
+With `sources = ["native/shapes.c"]` in the `[c]` section of `package.toml`, `vex run` prints:
+
+```text title="Output"
+Rect(origin: Point(x: 2, y: 2), size: Point(x: 6, y: 2))
+12 true
+Point(x: 0, y: 0)
+[127, 64, 0, 255] 0.5
+```
+
+- Fields can be `int`, `float`, `bool`, sized numbers such as `int32`, other extern structs, [extern unions and enums](#c-enums), extern types (`Db` or `Db?`), pointers (`Pointer<int32>` or `Pointer<int32>?`) and fixed-size arrays. They read as `int`, `float` and lists in Vex code, and sized numbers convert as in `extern fn` signatures.
+- A fixed-size array is written `[4 of int32]`, C's `int32_t x[4]`, and nests as `[2 of [3 of int16]]`. A list fills it the way a C initializer does when the struct crosses into C: items past its length are left out, and missing ones are zero. An array read back from C is a new list.
+- Every field starts at zero, `false`, `nil` or a zeroed struct when it is left out, as C zeroes a struct, except a field of an extern type or pointer that can't be `nil`. A field can also have a default, such as `mode: Mode = .read`.
+- Values cross into C by copy, as C passes structs: changes C makes come back only in the struct it returns, so `r` above is unchanged. In Vex code an extern struct is a struct like any other, shared rather than copied, with methods, `copy`, printing and its place in lists and optionals.
+- Extern structs compare their fields with `==`. Listing `Hashable` makes them map keys.
+- `export fn` can take and return extern structs too. Callbacks can't yet, and `Point?` can't cross into C, since a C struct has no `nil`.
+- A field type C can't hold is refused: `string can't be a field of extern struct P`, with the list of field types that work.
+
+## C enums, unions and bitfields
+
+### C enums
+
+`extern enum` declares a C enum. Its cases are raw values that cross into C as integers: `int32`, C's `int`, unless the enum names another C integer type, as `extern enum Level: uint8` does. Raw values count up from 0 as in C, and can be written out:
+
+```c
+typedef enum { MODE_READ = 1, MODE_WRITE = 2, MODE_APPEND = 8 } Mode;
+```
+
+```vex
+extern enum Mode {
+    read = 1
+    write = 2
+    append = 8
+}
+
+extern fn mode_next(m: Mode) -> Mode?      // nil when C gives no case's value
+```
+
+An extern enum is an enum with `int` raw values: `Mode.append.rawValue` is `8`, and `match` works on it as on any enum. Its cases can't carry values (`cases of an extern enum can't carry values`). A value from C that is no case stops the program with `C gave 0, which is no case of Mode`, unless the result is optional, such as `Mode?`, which gives `nil`.
+
+### C unions
+
+`extern union` declares a C union, whose fields share their storage. A union is created with every field zero, then one is set; each field reads the shared bytes as its own type, and writing one changes the others:
+
+```vex title="union.vx"
+extern enum Level: uint8 {
+    low
+    high
+}
+
+extern union Value {
+    i: int
+    d: float
+    bytes: [8 of uint8]
+}
+
+fn main() {
+    let v = Value()
+    v.i = 258
+    println(v.bytes[0], v.bytes[1])
+    v.d = 1.0
+    println(v)
+    println(Level.high.rawValue, Level.low)
+}
+```
+
+```text title="Output"
+2 1
+Value(i: 4607182418800017408, d: 1.0, bytes: [0, 0, 0, 0, 0, 0, 240, 63])
+1 Level.low
+```
+
+- Unions take the same field types as extern structs, and cross into C by value in the same way.
+- They compare their bytes with `==`, hash them when they list `Hashable`, and print every field.
+- A field that is a struct or array reads as a copy, so assign the whole field to change it: `let q = v.p; q.x = 1; v.p = q`.
+
+### Bitfields
+
+A field of an extern struct written `: 3` after its type is a C bitfield of that many bits:
+
+```c
+typedef struct { Mode mode; Value value; uint32_t ready : 1, kind : 3; } Packet;
+```
+
+```vex
+extern struct Packet {
+    mode: Mode = .read
+    value: Value
+    ready: bool : 1
+    kind: uint32 : 3
+}
+
+let p = Packet(mode: .append, kind: 5)
+p.value.d = 0.5
+```
+
+- A bitfield is a sized integer or `bool`, at most as wide as its type: `uint8 has only 8 bits, so it can't hold a 9-bit field`.
+- It must have the type C declares, since Windows packs bitfields by type.
+- Vex keeps the whole value in the field; only its low bits reach C.
+
+## C constants
+
+`extern const` declares a constant whose value comes from C when the program is built, such as a `#define` or an enum constant from a header. `as "NAME"` reads it under another C name. It can be a number, a sized number, `bool` or `string`.
+
+The C standard headers are always included, so their constants work in any program:
+
+```vex title="consts.vx"
+extern const EOF: int32
+extern const BUFSIZ: int
+
+fn main() {
+    println(EOF, BUFSIZ > 0)
+}
+```
+
+```text title="Output"
+-1 true
+```
+
+Other headers are listed in the `headers` key of the `[c]` section of `package.toml`, by a path inside the project or a name the C compiler finds, such as `"sqlite3.h"`:
+
+```toml title="package.toml"
+[package]
+name = "packets"
+
+[c]
+sources = ["native/packet.c"]
+headers = ["native/packet.h"]
+```
+
+```c title="native/packet.h"
+#define MAX_ITEMS 64
+#define PACKET_VERSION "1.2"
+```
+
+```vex
+extern const MAX_ITEMS: int
+extern const version: string as "PACKET_VERSION"
+
+println(MAX_ITEMS, version)        // 64 1.2
+```
+
+- The value is set when the program starts, so an extern constant can't appear in a pattern. For a value known in Vex, use [`const`](/docs/language/constants).
+- A constant whose header isn't listed fails when the C compiler runs: `use of undeclared identifier 'MAX_ITEMS'`.
+- Lists and other types are refused: `an extern constant can't be [int]`, with the hint `C constants are numbers, bool or string`.
+
+## C memory: Pointer\<T\>
+
+`Pointer<T>` points at memory C owns, such as a buffer a C library returns, holding numbers of one C type. `T` is a sized number such as `int32` or `uint8`, or `int` or `float`. Elements read and write as `int` or `float`, converting as a C cast does:
+
+```vex title="pointer.vx"
+fn main() {
+    let p = Pointer<int32>(count: 4)
+    for i in 0..4 {
+        p[i] = i * 10
+    }
+    let q = p.offset(2)
+    q[1] = 4000000000
+    println(p[0], p[2], q[0], p[3])
+    println(p == q.offset(-2))
+    p.free()
+}
+```
+
+```text title="Output"
+0 20 20 -294967296
+true
+```
+
+`4000000000` doesn't fit in an `int32_t`, so it keeps its low 32 bits, as a C cast would.
+
+| Member | Gives |
+|---|---|
+| `p[i]`, `p[i] = x` | Element `i`, as `int` or `float` |
+| `p.offset(n)` | A pointer `n` elements further on, or back for a negative `n` |
+| `Pointer<T>(count: n)` | `n` zeroed elements from `calloc`, which `p.free()` gives back |
+| `p.free()` | Gives the memory back with C's `free` |
+| `p.copyString()` | For `Pointer<int8>` and `Pointer<uint8>`: a copy of the NUL-terminated C string there; NULL gives `""` |
+| `p.borrowString()` | The same string read where it is, without a copy |
+| `p.copyBytes(n)` | For `Pointer<int8>` and `Pointer<uint8>`: `Bytes` holding a copy of `n` bytes |
+
+A C function that returns a pointer is declared with `Pointer<T>`, or `Pointer<T>?` when it can return `NULL`, which then gives `nil`:
+
+```c title="native/buffers.c"
+#include <stdint.h>
+#include <stdlib.h>
+
+int32_t *squares(int32_t n) {
+    int32_t *p = malloc(n * sizeof(int32_t));
+    for (int32_t i = 0; i < n; i++) p[i] = i * i;
+    return p;
+}
+
+int64_t total(const int32_t *p, int32_t n) {
+    int64_t sum = 0;
+    for (int32_t i = 0; i < n; i++) sum += p[i];
+    return sum;
+}
+```
+
+```vex title="main.vx"
+extern fn squares(n: int32) -> Pointer<int32>
+extern fn total(p: Pointer<int32>, n: int32) -> int
+
+fn main() {
+    let p = squares(5)
+    p[2] = 40
+    println(p[4], p.offset(3)[0], total(p, 5))
+    p.free()
+}
+```
+
+```text title="Output"
+16 9 66
+```
+
+- Pointers are unsafe: Vex can't tell how far C memory reaches or how long it lives, so an index past the end or a pointer used after its memory is freed does what it does in C. Keep them inside small wrappers that know the sizes.
+- Pointers can be compared with `==`, kept in fields (of extern structs too), lists and optionals, passed through `...` and to callbacks. They can't be sent to other isolates.
+- Only numbers can be elements: `a Pointer can't hold string`, with the hint `write the C type of its elements, e.g. Pointer<int32>, Pointer<uint8> or Pointer<float64>`.
+- `Pointer<T>(...)` takes one argument, `count`: `Pointer<T>(...) takes one argument, count`.
+
+### Bytes
+
+A `Bytes` parameter passes the bytes themselves to C, as a pointer and a count: two C parameters, `uint8_t *` and `int64_t`. Nothing is copied, since the collector never moves objects and the call keeps them alive, so C can fill them in place, as `read` does:
+
+```c
+void fill(uint8_t *data, int64_t len, int64_t start) {
+    for (int64_t i = 0; i < len; i++) data[i] = (uint8_t)(start + i);
+}
+```
+
+```vex
+extern fn fill(data: Bytes, start: int)
+
+let data = Bytes(count: 4)
+fill(data, 10)
+println(data)                   // Bytes(4 bytes: 0a 0b 0c 0d)
+```
+
+C must not keep the pointer after the call returns, and the `Bytes` must not grow or shrink during it.
+
+### C strings
+
+A string a C function returns as `string` is copied into a Vex string, and the C memory is left alone. Two other ways read a C string through a `Pointer<uint8>`:
+
+```c
+char *greeting(const char *name) {           // the caller frees the result
+    char *s = malloc(strlen(name) + 8);
+    strcpy(s, "Hello, ");
+    strcat(s, name);
+    return s;
+}
+
+const char *lib_version(void) { return "2.4.1"; }
+```
+
+```vex
+extern fn greeting(name: string) -> Pointer<uint8>
+extern fn lib_version() -> Pointer<uint8>
+
+let g = greeting("Ann")
+println(g.copyString())         // Hello, Ann
+g.free()                        // adopts the malloc'd string: copy it, then free it
+
+println(lib_version().borrowString())   // 2.4.1, read where it is
+```
+
+`borrowString()` makes no copy, so C must keep those bytes unchanged for as long as the string is used: use it for constant strings, such as a library's version. For a string C allocated with `malloc`, take `copyString()` and then `free()` the pointer.
 
 ## A project with C code
 
@@ -222,12 +607,13 @@ true
 | `libs` | library names, such as `"z"` or `"sqlite3"` | `-lz`, `-lsqlite3` |
 | `frameworks` | Apple framework names, such as `"Foundation"` | `-framework Foundation` (macOS only) |
 | `flags` | allowed compiler flags | as written, with `-I` and `-L` folders made absolute |
+| `headers` | C headers for [`extern const`](#c-constants), by a path inside the project or a name the C compiler finds | `#include` lines in the generated C |
 
 Allowed flags are `-D`, `-U`, `-O`, `-std=`, `-W` warning flags, `-f` and `-m` options, and `-I` or `-L` folders inside the project. The full list, and every error message, is on [Modules and projects](/docs/projects/modules).
 
 ### C code for one system
 
-C code that only one operating system needs goes in a `[c.macos]`, `[c.linux]` or `[c.windows]` section. These take the same four keys as `[c]`. When the program is built for that system, their lists are added to those of `[c]`; the sections for other systems are ignored.
+C code that only one operating system needs goes in a `[c.macos]`, `[c.linux]` or `[c.windows]` section. These take the same keys as `[c]`. When the program is built for that system, their lists are added to those of `[c]`; the sections for other systems are ignored.
 
 <Files>
   <Folder name="sysinfo" defaultOpen>
@@ -309,7 +695,7 @@ Built on macOS, it prints:
 - Sources are checked only for the system being built, so a missing file in `[c.linux]` goes unnoticed on macOS.
 - Putting `frameworks` in `[c.macos]` keeps the project building on Linux, where frameworks in `[c]` fail: `frameworks in package.toml (Foundation) can only be linked on macOS`.
 - Any other target name is an error: `unknown target 'ios'`, with the hint `use [c.macos], [c.linux], [c.windows]`.
-- The program is built for the system the compiler runs on.
+- The program is built for the system the compiler runs on, unless `vex build --target` names another; the sections follow the target. See [Cross builds](/docs/tools/cross-builds).
 
 ### How the program is built
 
@@ -348,8 +734,8 @@ A `fn(...)` parameter of an `extern fn` passes a Vex closure to C. In C it becom
 
 C calls the function pointer with the context as its first argument. The closure runs with everything it captured, and can change captured `var`s, as `total += x` does above.
 
-- Callback parameters may be `int`, `float`, `bool`, `string`, `string?` and extern types, using the C types from the table above. Sized numbers can't be used inside a `fn(...)` type.
-- The result may be `int`, `float`, `bool` or an extern type. A callback can't return a string.
+- Callback parameters may be `int`, `float`, `bool`, `string`, `string?`, extern types and pointers, using the C types from the table above. Sized numbers, extern structs and `Bytes` can't be used inside a `fn(...)` type yet.
+- The result may be `int`, `float`, `bool`, an extern type or a pointer. A callback can't return a string.
 - Callbacks can't throw: catch errors inside the closure.
 - This convention fits C APIs that take a context pointer along with a callback. An API without a context pointer, such as `qsort`, needs a small C wrapper.
 
@@ -442,7 +828,7 @@ round total 70
 
 Rules for exported functions:
 
-- Parameters may be `int`, `float`, `bool`, `string`, `string?`, sized numbers and extern types. A string parameter is copied into a Vex string. Callbacks can't be parameters: `fn() can't be taken from C`.
+- Parameters may be `int`, `float`, `bool`, `string`, `string?`, sized numbers, extern types, extern structs and enums, and pointers. A string parameter is copied into a Vex string. Callbacks can't be parameters: `fn() can't be taken from C`.
 - They can't return strings yet: `export functions can't return strings yet, since C would hold memory Vex manages`. Return a handle, or let C pass in a buffer.
 - They can't be generic or throw. Catch errors inside and return a status.
 - Only top-level functions can be exported, and `main` can't be.
@@ -546,13 +932,17 @@ The rules in one place:
 
 | What | Who owns it | What you must do |
 |---|---|---|
-| A string passed to C | Vex | Copy it in C if you keep it past the call |
-| A string returned from C | C | Vex copies it; free the original in C if C allocated it |
+| A string passed to C | Vex | Copy it in C if you keep it past the call; never write to it |
+| A string returned from C | C | Vex copies it; return a `Pointer<uint8>` to `copyString()` and `free()` one C allocated |
+| `Bytes` passed to C | Vex | C may read and write them during the call, but not keep the pointer |
+| A `Pointer<T>` from C | C | Free it with `p.free()` or C's own function; Vex never frees it |
+| A `Pointer<T>(count:)` | You | Call `p.free()` when you are done |
+| An extern struct or union | Vex | It crosses by copy; C's changes come back only in what it returns |
 | A handle (`extern type`) | C | Call C's free function; Vex never frees it |
 | A closure passed as a callback | Vex, kept for C | Call `vex_release(ctx)` once C no longer needs it |
 | A string passed to an exported function | C | Vex copies it at the call |
 
-The Vex garbage collector scans the stack and its own heap. It doesn't scan memory that C allocated. So C must never keep a pointer to a Vex object, except a callback context, which `vex_release` manages.
+The Vex garbage collector scans the stack and its own heap. It doesn't scan memory that C allocated, and it never moves objects, which is why `Bytes` and strings can reach C without a copy. C must never keep a pointer to a Vex object after the call returns, except a callback context, which `vex_release` manages.
 
 ## Rules and edge cases
 
@@ -581,7 +971,7 @@ The Vex garbage collector scans the stack and its own heap. It doesn't scan memo
    --> extern.vx:5:19
     |
   5 | extern fn save(u: User) -> bool
-    |                   ^^^^ C functions take int, float, bool, string, string?, sized numbers such as int32, extern types and fn(...) callbacks
+    |                   ^^^^ C functions take int, float, bool, string, string?, sized numbers such as int32, extern types, extern structs and enums, pointers, Bytes and fn(...) callbacks
   ```
 
   The same message reads `[int] can't be returned from C`, `int? can't be passed to C` and `int? can't be returned from C` for those types.
@@ -590,7 +980,7 @@ The Vex garbage collector scans the stack and its own heap. It doesn't scan memo
 - Sized numbers outside extern and export signatures:
 
   ```text
-  error: int32 is only for the signatures of extern fn and export fn
+  error: int32 is only for the signatures of extern fn and export fn, and fields of extern structs
    --> cinterop.vx:9:12
     |
   9 |     let x: int32 = 5

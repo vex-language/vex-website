@@ -780,9 +780,7 @@ Static variables follow the rules of [top-level variables](/docs/language/basics
 - A `static let` can't be assigned again: `can't change 'Router.home': it's declared with let`.
 - Generic structs and enums can't have static variables (`a generic struct can't have static variables`), and neither can extensions of built-in types.
 
-<Callout type="warn" title="Not yet">
-Static methods of a generic struct, such as `Box<T>`, can be declared but not called yet: `Box<int>.make()` is reported as `'Box' is a type, not a value`. Use a top-level generic function instead. Static methods of generic enums work.
-</Callout>
+Static methods of a generic struct, such as `Box<T>`, are called as `Box<int>.make(1)`, or `Box.make(1)` when the arguments say what `T` is. See [Generics](/docs/language/generics#generic-structs).
 
 ## Mutability
 

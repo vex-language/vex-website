@@ -293,7 +293,7 @@ pear, fig, apple 123 [1, 2] + [3]
 ### Member edge cases
 
 - `pop()` on an empty list stops the program with `can't pop from an empty list`. Check `xs.isEmpty` first, or read `xs.last`, which gives `nil` instead.
-- `insert`, `remove` and `slice` stop the program when an index is out of range, as `xs[i]` does: `insert at 5 is out of range for a list of length 3`, `index 5 is out of range for a list of length 3`, `slice(2, 1) is out of range for a list of length 3`. `slice` needs `0 <= from <= to <= len`.
+- `insert`, `remove` and `slice` stop the program when an index is out of range, as `xs[i]` does: `insert at 5 is out of range for a list of length 3`, `index 5 is out of range for a list of length 3`, `slice(2, 5) is out of range for a list of length 3`. `slice` needs `0 <= from` and `to <= len`; a `from` after `to` gives an empty list, as an empty range does.
 - Changing the list from inside the function passed to `sort(by:)` or `removeWhere` stops the program: `the list changed while it was being sorted`, or `the list changed while removeWhere was running`. `filter`, `map`, `find` and the others visit the elements the list had when they started, as a `for` loop does.
 - `sum` works on `[int]` and `[float]` only (`sum needs a list of int or float, found [string]`). An `int` total that overflows stops the program, as `+` does.
 - `contains` and `indexOf` compare with `==`, so they need an element type that has it: numbers, `bool`, `string`, enums whose cases carry no values, structs that define `operator ==` or list `Equatable` or `Hashable`, and lists, maps, optionals and records of those. On other element types they're a compile error, `contains can't be used on a list of P`, with the hint `define it in P: operator ==(other: P) -> bool`.
@@ -329,7 +329,7 @@ apple pear fig
 [10, 20, 30]
 ```
 
-A `for` loop visits the elements the list had when the loop started. Elements pushed during the loop aren't visited, and the loop ends early if elements are removed. To change elements while looping, loop over the indexes, as above. See [Control flow](/docs/language/control-flow#over-a-list).
+A `for` loop visits the elements the list had when the loop started, as in Go: elements pushed, inserted or removed during the loop don't change what it visits. To change elements while looping, loop over the indexes, as above. See [Control flow](/docs/language/control-flow#over-a-list).
 
 ## Ranges
 

@@ -444,6 +444,7 @@ flags = [
     "-DSTORE_DEBUG=1",
     "-Inative",
 ]
+headers = ["native/glue.h"]
 
 [c.macos]
 sources = ["native/clipboard_mac.m"]
@@ -486,6 +487,7 @@ C and Objective-C code built into the program, and libraries to link. Every valu
     libs: { type: '[string]', description: 'Libraries to link, by name without -l: "z" links -lz.' },
     frameworks: { type: '[string]', description: 'Apple frameworks to link, by name: "Foundation" links -framework Foundation. macOS only.' },
     flags: { type: '[string]', description: 'Extra flags for the C compiler. Only some forms are allowed; see below.' },
+    headers: { type: '[string]', description: 'C headers that extern const declarations read their values from, by a path inside the project or a name the C compiler finds, such as "sqlite3.h". The C standard headers are always included.' },
   }}
 />
 
@@ -506,7 +508,19 @@ Flags that could load code into the compiler, pass options to other tools or wri
 
 ### `[c.macos]`, `[c.linux]` and `[c.windows]`
 
-C code for one operating system. Each section takes the same keys as `[c]`. When the program is built for that system, its lists are added to those of `[c]`, and the sections for other systems are ignored, including their source files. The program is built for the system the compiler runs on. See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
+C code for one operating system. Each section takes the same keys as `[c]`. When the program is built for that system, its lists are added to those of `[c]`, and the sections for other systems are ignored, including their source files. The program is built for the system the compiler runs on, or the one `vex build --target` names (see [Cross builds](/docs/tools/cross-builds)). See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
+
+### `[deploy]`
+
+The board [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board) sends the project to when the command line names none:
+
+<TypeTable
+  type={{
+    host: { type: 'string', description: 'The board, as user@host or host, such as "pi@raspberrypi.local".' },
+    target: { type: 'string', description: 'The system to build for, such as "linux-armv7". Default: linux-arm64.' },
+    dir: { type: 'string', description: 'The folder on the board the program goes into. Default: /tmp.' },
+  }}
+/>
 
 ### `[dependencies]` and `[dev-dependencies]`
 

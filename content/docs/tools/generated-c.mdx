@@ -414,22 +414,24 @@ vx_list *v_names = vx_list_new(sizeof(vx_str), 2, (vx_str[]){VX_LIT("ann"), VX_L
 VX_PUSH(vx_str, vx_list_mut(v_names, 3), VX_LIT("cat"));
 vx_map *v_ages = ({ vx_map *_t1 = vx_map_new(VX_KEY_STR, sizeof(vx_str), sizeof(int64_t)); ... });
 ...
-for (int64_t _t9 = 0; _t9 < _t8 && _t9 < _t7->len; _t9++) {
-    vx_str v_name = ((vx_str*)_t7->data)[_t9];
-    vx_print(true, 2, (vx_str[]){v_name, vx_int_str(({ opt_int _t10 = ({ vx_str _t11 = v_name; int64_t *_t12 = vx_map_find(v_ages, &_t11); _t12 ? ((opt_int){true, *_t12}) : (opt_int){0}; }); ((_t10).has) ? (_t10).v : INT64_C(0); }))});
+int64_t _t13 = _t12->len; vx_str *_t15 = (vx_str *)_t12->data; int64_t _t16 = vx_list_share(_t12);
+for (int64_t _t14 = 0; _t14 < _t13; _t14++) {
+    vx_str v_name = _t15[_t14];
+    vx_print(true, 2, (vx_str[]){v_name, vx_int_str(({ opt_int _t17 = ({ vx_str _t18 = v_name; int64_t *_t19 = vx_map_find(v_ages, &_t18); _t19 ? ((opt_int){true, *_t19}) : (opt_int){0}; }); ((_t17).has) ? (_t17).v : INT64_C(0); }))});
 }
+vx_list_done(_t12, _t15, _t16);
 ```
 
 - A list is a `vx_list *`: a length, a capacity, an element size and a flat array of elements. A `[int]` stores the `int64_t` values directly, not pointers to them.
 - Indexing goes through `VX_AT`, which compares the index with the length as one unsigned comparison and calls the error path only when it is out of range.
 - `vx_list_mut` checks that the list isn't a frozen constant before changing it.
-- A `for` loop reads the length once, which is why items pushed during the loop aren't visited, and also re-checks the current length, which is why removing items ends the loop early instead of reading past the end.
+- A `for` loop reads the length and the element array once. `vx_list_share` marks the list as read by a loop, so a push, insert or remove during the loop moves the list to new storage instead of changing the array the loop reads, and `vx_list_done` ends that. This is why a loop visits the elements the list had when it started.
 - A map is a `vx_map *`, a hash table that keeps insertion order. Reading `m[key]` calls `vx_map_find`, which returns a pointer or `NULL`, turned into an optional.
 - Strings are `vx_str` values passed by value. Literals point at constant data with no allocation (`VX_LIT`); new strings are allocated on the collected heap. Strings aren't NUL-terminated; the runtime makes a C string when it calls a C function that needs one.
 
 ## Debugging
 
-`vex build --debug` compiles without optimizations, with debug information, and keeps the generated C next to the program, so a debugger such as lldb or gdb can show the C source as it steps:
+`vex build --debug` compiles without optimizations, with debug information, and keeps the generated C next to the program. The debug information points at your `.vx` lines, through `#line` directives in the C, so a debugger such as lldb or gdb shows the Vex source and stops at breakpoints set by `.vx` line. [Debugging](/docs/tools/debugging) shows a session.
 
 ```sh
 vex build --debug add.vx
@@ -440,11 +442,11 @@ Built add
 Kept the C code in add.c
 ```
 
-The debug information points into `add.c`, the same C that `vex emit-c` prints. Your code is at the end, after `// --- Program ---`, and each function keeps its name with a prefix, as shown in [Functions and main](#functions-and-main): `add` is `fn_add`, and an underscore in a name is escaped, so `sum_first` is `fn_sum_ufirst`. A breakpoint goes on that name:
+The kept `add.c` is the C that `vex emit-c` prints, with a `#line` directive before each statement, and the debugger shows it for the code that comes from no Vex statement, such as the runtime. Your code is at the end, after `// --- Program ---`, and each function keeps its name with a prefix, as shown in [Functions and main](#functions-and-main): `add` is `fn_add`, and an underscore in a name is escaped, so `sum_first` is `fn_sum_ufirst`. A breakpoint can go on that name as well as on a line:
 
 ```text title="lldb ./add"
 (lldb) breakpoint set --name fn_add
-Breakpoint 1: where = add`fn_add + 20 at add.c:3456:19, address = 0x00000001000022bc
+(lldb) breakpoint set --file add.vx --line 2
 ```
 
 Local variables keep their names with a `v_` prefix, so `total` is `v_total`. Without `--debug` the C file is written to a temporary folder and deleted after the build.

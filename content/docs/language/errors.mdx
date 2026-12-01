@@ -334,7 +334,7 @@ error: try? needs a call that returns a value
 
 ## What try covers
 
-One `try` covers every throwing call in the expression after it, including nested calls and calls in arguments. Nothing after the failing call runs:
+One `try` covers every throwing call in the expression after it, including nested calls, calls in arguments, and both sides of comparisons, `&&`, `||` and ranges: `try load(a) == load(b) && ready` and `for i in try first()..last()` need one `try` each. The exception is a `??` right after the first operand, which is outside it, so `try? parse(s) ?? 0` gives `0` when parsing fails. Nothing after the failing call runs:
 
 ```vex title="coverage.vx"
 fn a() throws -> int {
@@ -697,7 +697,7 @@ Errors are returned to the caller like an extra return value, not by unwinding t
 - A plain `throws` function throws `Error`; `throws(E)` throws enum `E` only.
 - Every call to a throwing function needs `try`, `try ... catch` or `try?`.
 - `try` needs an enclosing function that can throw the error; `throw` needs a throwing function.
-- One `try` covers the whole expression after it. A `try` with no throwing call after it is an error.
+- One `try` covers the whole expression after it, comparisons, `&&`, `||` and ranges included, but not a `??` right after the first operand. A `try` with no throwing call after it is an error.
 - A value-giving `catch` block ends with an expression of the try's type, or leaves with `return`, `break`, `continue`, `throw` or `panic(...)`.
 - `try?` needs a call with a result, and gives `T?`.
 - Typed errors convert to `Error` through plain `throws`, but never to another enum.

@@ -1,0 +1,109 @@
+---
+title: Debugging
+description: Building with --debug so lldb and gdb show the Vex source, setting breakpoints by .vx line, stepping, reading variables and call stacks, and where the generated C still shows through.
+---
+
+A program built with `vex build --debug` carries debug information that points at your `.vx` files. A debugger such as lldb or gdb shows the Vex source, stops at breakpoints set by `.vx` line, and steps from statement to statement.
+
+## Build for the debugger
+
+```sh
+vex build --debug app.vx
+```
+
+```text title="Output"
+Built app
+Kept the C code in app.c
+```
+
+`--debug` turns off optimizations (`-O0 -g` instead of `-O3`), so every variable keeps its value and each statement runs in order. It also turns on [stack traces](/docs/tools/runtime-errors#stack-traces). The generated C is kept next to the program as `app.c`, for the code that comes from no Vex statement, such as the runtime. On macOS, clang writes the debug information into `app.dSYM` beside the program; keep it there.
+
+`vex run --debug` and `vex test --debug` build the same way, but in a temporary folder, so use `vex build --debug` for a program you want to open in a debugger.
+
+## Breakpoints and stepping
+
+Here is a small program:
+
+```vex title="app.vx"
+fn total(prices: [int]) -> int {
+    var sum = 0
+    for p in prices {
+        sum += p
+    }
+    return sum
+}
+
+fn main() {
+    let name = "cart"
+    let prices = [3, 4, 5]
+    let t = total(prices)
+    println("{name}: {t}")
+}
+```
+
+Set a breakpoint on line 4 of `app.vx` and run it:
+
+<Tabs items={['lldb', 'gdb']}>
+  <Tab value="lldb">
+    ```text title="lldb ./app"
+    (lldb) breakpoint set --file app.vx --line 4
+    Breakpoint 1: where = app`fn_total + 196 at app.vx:4, address = 0x00000001000024f0
+    (lldb) run
+    Process 29454 stopped
+    * thread #1, queue = 'com.apple.main-thread', stop reason = breakpoint 1.1
+        frame #0: 0x00000001000024f0 app`fn_total(v_prices=0x0000000104980000) at app.vx:4
+       1   	fn total(prices: [int]) -> int {
+       2   	    var sum = 0
+       3   	    for p in prices {
+    -> 4   	        sum += p
+       5   	    }
+       6   	    return sum
+       7   	}
+    ```
+
+    `b app.vx:4` is the short form. `next` steps over a statement, `step` goes into a call, `finish` runs to the end of the function and `continue` runs to the next breakpoint.
+  </Tab>
+  <Tab value="gdb">
+    ```text title="gdb ./app"
+    (gdb) break app.vx:4
+    (gdb) run
+    ```
+
+    `next` steps over a statement, `step` goes into a call, `finish` runs to the end of the function and `continue` runs to the next breakpoint.
+  </Tab>
+</Tabs>
+
+Stepping moves from one Vex statement to the next. In the loop above, `next` goes from line 4 back to line 3 and then to line 4 again with the next element.
+
+## Variables and the call stack
+
+Local variables and parameters keep their Vex names with a `v_` prefix, so `sum` is `v_sum`. Numbers and booleans show their values; strings show their bytes and length:
+
+```text
+(lldb) frame variable v_sum v_p
+(int64_t) v_sum = 0
+(int64_t) v_p = 3
+(lldb) up
+frame #1: 0x0000000100000c2c app`fn_main at app.vx:12
+(lldb) frame variable v_name
+(vx_str) v_name = (ptr = "cart", len = 4)
+```
+
+The call stack lists each Vex function with its `.vx` line. Functions keep their names with an `fn_` prefix, so a breakpoint by name is `breakpoint set --name fn_total` in lldb or `break fn_total` in gdb:
+
+```text
+(lldb) bt
+* thread #1, queue = 'com.apple.main-thread', stop reason = breakpoint 1.1
+  * frame #0: 0x00000001000024f0 app`fn_total(v_prices=0x0000000104980000) at app.vx:4
+    frame #1: 0x0000000100000c2c app`fn_main at app.vx:12
+    frame #2: 0x0000000100000b3c app`main(argc=1, argv=0x000000016fdfec48) at app.c:7448
+```
+
+Lists, maps, structs and other objects show as pointers to their runtime representation, such as `vx_list *`. [Generated C](/docs/tools/generated-c) explains how each one is laid out, and the frames that point into `app.c`, such as `main`, are the runtime starting your program.
+
+## See also
+
+- [The vex command](/docs/tools/cli#--debug)
+- [Generated C](/docs/tools/generated-c#debugging)
+- [Runtime errors](/docs/tools/runtime-errors)
+- [Testing](/docs/tools/testing)

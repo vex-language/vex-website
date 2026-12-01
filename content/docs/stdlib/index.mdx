@@ -45,6 +45,7 @@ The full reference, with every signature and edge case, is on [Built-ins](/docs/
 | `vex:json` | Writing Codable structs and enums as JSON and reading them back, and reading JSON of any shape: `encode`, `decode`, `parse`, `write` | [json](/docs/stdlib/json) |
 | `vex:isolate` | Running work in parallel on other cores: `run`, `spawn`, `cores` | [isolate](/docs/stdlib/isolate) |
 | `vex:crypto` | Hashes, HMAC, key derivation, secure random bytes and UUIDs, encryption with `seal` and `open`, and signatures | [crypto](/docs/stdlib/crypto) |
+| `vex:gpio` | The pins of Linux boards such as the Raspberry Pi: inputs, outputs, edge events as a stream, and hardware PWM: `inputPin`, `outputPin`, `Chip`, `Pin`, `Pwm` | [gpio](/docs/stdlib/gpio) |
 
 ## Importing a module
 
@@ -75,7 +76,7 @@ error: unknown module 'vex:maths'
  --> badmod.vx:1:8
   |
 1 | import "vex:maths"
-  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:isolate, vex:json, vex:math, vex:os, vex:random, vex:regex, vex:strings, vex:time
+  |        ^^^^^^^^^^^ the standard library has vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:isolate, vex:json, vex:math, vex:os, vex:random, vex:regex, vex:strings, vex:time
 ```
 
 Using a module without importing it tells you the line to add:

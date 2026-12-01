@@ -112,7 +112,7 @@ error: can't tell the type of an empty list
 2 errors
 ```
 
-Type arguments must touch the name. With a space, `<` and `>` are read as comparisons:
+Type arguments must touch the name, in types too: `Box<int>`, and in a call they touch the `(` as well: `first<int>(xs)`. With a space, `<` and `>` in an expression are read as comparisons:
 
 ```vex title="spacing.vx"
 fn first<T>(xs: [T]) -> T? {
@@ -192,9 +192,25 @@ Pair<string, int>(first: "ann", second: 31) Pair<int, string>(first: 31, second:
 - A generic struct can't have `static const` members: `a generic struct can't have constants`.
 - Every field of a generic struct needs a written type, even one with a default: `label = "box"` gives `fields of a generic struct need a type`. Write `label: string = "box"`.
 
-<Callout type="warn" title="Not yet">
-Static methods of generic structs can be declared but not called: `Box<int>.make()` and `Box.make()` both fail with `'Box' is a type, not a value`. Write a top-level generic function instead, such as `fn makeBox<T>(v: T) -> Box<T>`. Static methods of generic enums, and static generic methods of ordinary structs, work.
-</Callout>
+Static methods of a generic struct are called through the type, with the type arguments written out or worked out from the arguments:
+
+```vex title="static_generic.vx"
+struct Box<T> {
+    value: T
+
+    static fn make(v: T) -> Box<T> => Box(value: v)
+}
+
+fn main() {
+    let a = Box<int>.make(1)
+    let b = Box.make("hi")          // Box<string>, from the argument
+    println(a.value, b.value)
+}
+```
+
+```text title="Output"
+1 hi
+```
 
 ## Generic enums
 
