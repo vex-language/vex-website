@@ -1,0 +1,229 @@
+---
+title: A project with modules
+description: Turn a single file into a Vex project with package.toml and several modules, and see pub and imports at work.
+---
+
+A single file is fine for small programs. For anything bigger, make a project: a folder with a `package.toml` file. Each folder inside the project is a module, and the top folder is the root module, which holds `main`. `vex new todo` creates one with a `main.vx`, a test and a README to start from (see [vex new](/docs/tools/cli#vex-new)); here the files are written by hand to show each part.
+
+The project below is a small to-do list with two modules: `tasks` defines the data, and `report` formats it. It follows the same layout as the `store` example in the language repository.
+
+<Files>
+  <Folder name="todo" defaultOpen>
+    <File name="package.toml" />
+    <File name="main.vx" />
+    <Folder name="tasks" defaultOpen>
+      <File name="task.vx" />
+      <File name="list.vx" />
+    </Folder>
+    <Folder name="report" defaultOpen>
+      <File name="summary.vx" />
+    </Folder>
+  </Folder>
+</Files>
+
+<Steps>
+<Step>
+
+### Create package.toml
+
+```toml title="todo/package.toml"
+[package]
+name = "todo"
+version = "0.1.0"
+```
+
+`name` is required. It is used as the name of the built executable. `version` is optional.
+
+</Step>
+<Step>
+
+### Write the tasks module
+
+A folder is one module: all `.vx` files in `tasks/` share their names and use each other without imports. Names are private to their module unless they are marked `pub`.
+
+```vex title="todo/tasks/task.vx"
+pub enum Priority {
+    low
+    high
+}
+
+pub struct Task {
+    pub title: string
+    pub priority: Priority = .low
+    pub done: bool = false
+
+    pub fn finish() {
+        done = true
+    }
+}
+```
+
+```vex title="todo/tasks/list.vx"
+pub struct TaskList {
+    tasks: [Task] = []
+
+    pub fn add(title: string, priority: Priority = .low) {
+        tasks.push(Task(title: title, priority: priority))
+    }
+
+    pub fn finish(title: string) {
+        for t in tasks {
+            if t.title == title {
+                t.finish()
+            }
+        }
+    }
+
+    pub fn all() -> [Task] => tasks
+
+    pub fn remaining() -> int => tasks.filter(fn(t) => !t.done).len
+}
+```
+
+`list.vx` uses `Task` and `Priority` from `task.vx` directly, because both files are in the same folder. The `tasks` field has no `pub`, so other modules can only reach it through the methods. Because it has a default value, other modules can still create a `TaskList()`.
+
+`t.finish()` changes the task inside the list: structs are shared references, so `t` is the same object the list holds.
+
+</Step>
+<Step>
+
+### Write the report module
+
+```vex title="todo/report/summary.vx"
+import "vex:strings"
+import "../tasks"
+
+pub fn summary(list: tasks.TaskList) -> string {
+    var lines: [string] = []
+    for t in list.all() {
+        lines.push(line(t))
+    }
+    lines.push("{list.remaining()} left")
+    return strings.join(lines, "\n")
+}
+
+fn line(t: tasks.Task) -> string {
+    let mark = match t.done {
+        true => "x"
+        false => " "
+    }
+    let flag = match t.priority {
+        high => " (high)"
+        low => ""
+    }
+    return "[{mark}] {t.title}{flag}"
+}
+```
+
+Imports go at the top of the file and belong to that file only. `"vex:strings"` is a standard library module. `"../tasks"` is a project folder, given relative to the importing file. Names from another module are written through the module's name: `tasks.TaskList`, `strings.join`.
+
+`line` has no `pub`, so it is private to `report`.
+
+</Step>
+<Step>
+
+### Write main
+
+```vex title="todo/main.vx"
+import "tasks"
+import "report"
+
+fn main() {
+    let list = tasks.TaskList()
+    list.add("Write the docs", priority: .high)
+    list.add("Fix the build")
+    list.add("Plan the release")
+    list.finish("Fix the build")
+    println(report.summary(list))
+}
+```
+
+`main.vx` is in the root folder, so its imports are relative to the root.
+
+</Step>
+<Step>
+
+### Run the project
+
+From inside the `todo` folder, run `vex run` with no file name:
+
+```sh
+cd todo
+vex run
+```
+
+```text title="Output"
+[ ] Write the docs (high)
+[x] Fix the build
+[ ] Plan the release
+2 left
+```
+
+From the parent folder, name the project folder instead: `vex run todo`. `vex check` and `vex build` work the same way.
+
+</Step>
+<Step>
+
+### See privacy at work
+
+Try reading the private field from `main.vx`:
+
+```vex
+fn peek(list: tasks.TaskList) {
+    println(list.tasks.len)
+}
+```
+
+```text
+error: field 'tasks' of tasks.TaskList is private to tasks
+  --> main.vx:14:18
+   |
+14 |     println(list.tasks.len)
+   |                  ^^^^^ mark it pub in tasks to use it from other modules
+```
+
+Remove the function again before going on.
+
+</Step>
+<Step>
+
+### Build the project
+
+```sh
+vex build
+```
+
+```text
+Built todo
+```
+
+The executable takes its name from `name` in `package.toml`. When the output name is an existing folder, the binary goes inside it, so `vex build todo` from the parent folder writes `todo/todo`.
+
+<Tabs items={['macOS and Linux', 'Windows']}>
+  <Tab value="macOS and Linux">
+    ```sh
+    ./todo
+    ```
+  </Tab>
+  <Tab value="Windows">
+    ```powershell
+    .\todo.exe
+    ```
+  </Tab>
+</Tabs>
+
+```text title="Output"
+[ ] Write the docs (high)
+[x] Fix the build
+[ ] Plan the release
+2 left
+```
+
+</Step>
+</Steps>
+
+## See also
+
+- [Modules](/docs/projects/modules)
+- [Packages](/docs/projects/packages)
+- [Your first program](/docs/first-program)
