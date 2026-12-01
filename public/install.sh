@@ -178,10 +178,10 @@ main() {
     fi
 
     say ""
-    say "Open a new terminal, then check it:"
-    say "  vex version"
-    say ""
-    say "Next: $site/docs/first-program"
+    say "Open a new terminal, then try:"
+    say "  vex new hello"
+    say "  cd hello"
+    say "  vex run"
 }
 
 main "$@"

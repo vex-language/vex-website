@@ -115,10 +115,10 @@ function Install-Vex {
         }
 
         Write-Host ''
-        Write-Host 'Check it:'
-        Write-Host '  vex version'
-        Write-Host ''
-        Write-Host "Next: $site/docs/first-program"
+        Write-Host 'Try it:'
+        Write-Host '  vex new hello'
+        Write-Host '  cd hello'
+        Write-Host '  vex run'
     } finally {
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
     }

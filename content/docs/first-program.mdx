@@ -1,25 +1,23 @@
 ---
 title: Your first program
-description: Five minutes - write a program, run it, break it on purpose and build a binary.
+description: Five minutes with the hello project from the install page - read it, change it, break it on purpose and build a binary.
 ---
 
-You need [Vex installed](/docs/install), so that `vex version` works in your terminal.
+You need the `hello` project from the [install page](/docs/install#say-hello). If you skipped it, run `vex new hello` and `cd hello` first.
 
 <Steps>
 <Step>
 
-### Write it
+### Read it
 
-Make a folder to work in and save this as `hello.vx`:
+Open `main.vx` in the `hello` folder:
 
-```vex title="hello.vx"
+```vex title="main.vx"
+/// Returns a greeting for [name].
 fn greet(name: string) -> string => "Hello, {name}!"
 
 fn main() {
-    let names = ["Ann", "Sam"]
-    for name in names {
-        println(greet(name))
-    }
+    println(greet("world"))
 }
 ```
 
@@ -28,10 +26,21 @@ A program starts at `main`. `{name}` puts a value inside a string, and a new lin
 </Step>
 <Step>
 
-### Run it
+### Change it
+
+Greet two people instead of the world. Replace `main` with:
+
+```vex title="main.vx"
+fn main() {
+    let names = ["Ann", "Sam"]
+    for name in names {
+        println(greet(name))
+    }
+}
+```
 
 ```sh
-vex run hello.vx
+vex run
 ```
 
 ```text title="Output"
@@ -44,17 +53,17 @@ Hello, Sam!
 
 ### Break it on purpose
 
-Add `names = ["Kim"]` under the `let` line, then ask the compiler to check the file:
+Add `names = ["Kim"]` under the `let` line, then ask the compiler to check the project:
 
 ```sh
-vex check hello.vx
+vex check
 ```
 
 ```text
 error: can't change 'names': it's declared with let
- --> hello.vx:5:5
+ --> main.vx:6:5
   |
-5 |     names = ["Kim"]
+6 |     names = ["Kim"]
   |     ^^^^^ declare it with var names = ... to make it changeable
 ```
 
@@ -66,7 +75,7 @@ Errors point at the spot and suggest the fix. Use `let` by default and `var` for
 ### Build it
 
 ```sh
-vex build hello.vx
+vex build
 ```
 
 ```text
@@ -100,7 +109,7 @@ One standalone binary. It runs on machines without Vex installed, with the same 
 
 <Cards>
   <Card title="Language tour" href="/docs/tour" description="Every major feature on one page." />
-  <Card title="A project with modules" href="/docs/projects/first-project" description="Grow one file into several folders." />
+  <Card title="A project with modules" href="/docs/projects/first-project" description="Grow hello into several folders." />
   <Card title="Examples" href="/docs/examples" description="Small, complete programs with their output." />
   <Card title="Editor setup" href="/docs/tools/editors" description="Errors as you type in VS Code, JetBrains IDEs, Neovim and Helix." />
 </Cards>
