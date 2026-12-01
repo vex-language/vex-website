@@ -1,6 +1,6 @@
 ---
 title: The REPL
-description: Trying Vex a line at a time with vex repl, how each line is compiled and run, multi-line input, the :type, :reset and :quit commands, imports, and what is kept between lines.
+description: Trying Vex a line at a time with vex repl, how each line is compiled and run, multi-line input, the :type, :reset and :quit commands, importing standard modules and project folders, and what is kept between lines.
 ---
 
 `vex repl` reads a line of Vex, runs it and shows the result. It is the quickest way to try an expression, check what a method returns or see the type the compiler infers, without writing a file.
@@ -105,13 +105,18 @@ error: can't use '+' with string and int
 
 ## Imports
 
-Standard library modules can be imported, and stay imported for the lines that follow:
+Imports work as they do in the main file of the project around the current folder: the nearest folder above it with a `package.toml`, or else the current folder itself. Standard library modules, the project's folders and its packages can all be imported, and stay imported for the lines that follow:
 
 ```text
 > import "vex:math"
 > math.sqrt(2.0)
 1.4142135623730951
+> import "util"
+> util.twice(4)
+8
 ```
+
+Here `util` is a folder of the project, beside its `package.toml`, holding `pub fn twice(x: int) -> int => x * 2`. The REPL finds it from any folder inside the project.
 
 ## See also
 
