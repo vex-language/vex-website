@@ -1,0 +1,321 @@
+---
+title: vex:mqtt
+description: API reference for vex:mqtt, an MQTT 3.1.1 client for boards and services, with QoS 0, 1 and 2, TLS, wills, keep-alive, automatic reconnects, messages and connection changes as streams, topic matching and the packet codec.
+---
+
+`vex:mqtt` is an MQTT 3.1.1 client built on [`vex:net`](/docs/stdlib/net), for boards that publish readings and take commands through a broker such as Mosquitto. It keeps the connection alive with pings and, when it is lost, opens it again, subscribes again and resends what the broker hadn't acknowledged. Received messages come as a [stream](/docs/concurrency/async#streams).
+
+```vex title="sensor.vx"
+import "vex:mqtt"
+import "vex:os"
+
+async fn main() throws {
+    let client = mqtt.Client(
+        host: "broker.local",
+        tls: true,                               // port 8883 unless port: is given
+        clientId: "kitchen-sensor",
+        username: "sensor",
+        password: os.env("MQTT_PASSWORD"),
+        keepAlive: 30,
+        cleanSession: false,
+        will: mqtt.Message(topic: "kitchen/online", payload: "false".toBytes(), qos: 1, retain: true),
+    )
+    try await client.connect()
+    try await client.subscribe("kitchen/commands/#", qos: 1)
+    try await client.publish("kitchen/online", "true".toBytes(), qos: 1, retain: true)
+
+    for await m in client.messages {             // Stream<mqtt.Message>
+        println("{m.topic}: {m.payload.decodeUtf8() ?? ""}")
+        if m.topic == "kitchen/commands/stop" {
+            break
+        }
+    }
+    await client.disconnect()
+}
+```
+
+The will tells other clients that the sensor went offline: the broker publishes it if the connection ends without `disconnect()`. Pair the GPIO pins of [`vex:gpio`](/docs/stdlib/gpio) with a client to report a button or a door sensor.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `mqtt.Client(host:, port: nil, tls: false, ...)` | A client; nothing is sent until `connect` |
+| `await c.connect()` | Opens the connection and waits for the broker to accept it |
+| `await c.publish(topic, payload, qos: 0, retain: false)` | Publishes a message |
+| `await c.subscribe(filter, qos: 0)`, `await c.unsubscribe(filter)` | Subscribes to a topic filter, giving the QoS the broker granted |
+| `c.messages` | A `Stream<Message>` of what arrives |
+| `c.status`, `c.isConnected` | A `Stream<Status>` of connection changes; whether the client is connected now |
+| `await c.disconnect()` | Ends the session cleanly and closes the connection |
+| `mqtt.Message(topic:, payload:, qos: 0, retain: false)` | A message |
+| `mqtt.topicMatches(filter, topic)` | Whether a filter matches a topic |
+| `mqtt.Packet`, `p.encode()`, `mqtt.Packet.decode(bytes)` | The packets themselves, for bridges and test brokers |
+
+## Client
+
+```vex
+pub struct Client {
+    pub let host: string
+    pub let port: int? = nil
+    pub let tls: bool = false
+    pub let clientId: string = ""
+    pub let username: string? = nil
+    pub let password: string? = nil
+    pub let keepAlive: int = 60
+    pub let cleanSession: bool = true
+    pub let will: Message? = nil
+    pub let caFile: string? = nil
+    pub let verifyCertificate: bool = true
+    pub let timeoutMs: int = 30000
+    pub let reconnect: bool = true
+
+    pub private(set) sessionPresent = false
+    pub get isConnected -> bool
+    pub get messages -> Stream<Message>
+    pub get status -> Stream<Status>
+
+    pub async fn connect() throws(MqttError)
+    pub async fn publish(topic: string, payload: Bytes, qos: int = 0, retain: bool = false) throws(MqttError)
+    pub async fn subscribe(filter: string, qos: int = 0) throws(MqttError) -> int
+    pub async fn unsubscribe(filter: string) throws(MqttError)
+    pub async fn disconnect()
+}
+```
+
+| Field | What it sets |
+|---|---|
+| `host`, `port` | The broker. `port` nil is 1883, or 8883 with `tls` |
+| `tls`, `caFile`, `verifyCertificate` | Whether to connect over TLS; `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) |
+| `clientId` | The id the broker knows this client by. An empty id asks the broker to make one up, which needs `cleanSession` |
+| `username`, `password` | The login, if the broker asks for one |
+| `keepAlive` | The seconds between pings when nothing else is sent; 0 sends none |
+| `cleanSession` | Whether the broker starts a new session on each connection, rather than keeping subscriptions and undelivered messages |
+| `will` | The message the broker publishes when the connection ends without `disconnect()` |
+| `timeoutMs` | The milliseconds that opening the connection and the broker's answer may take |
+| `reconnect` | Whether a lost connection is opened again |
+
+- `connect()` opens the connection and waits for the broker to accept it, within `timeoutMs`. `sessionPresent` then tells whether the broker kept an earlier session. The first `connect` doesn't retry: it throws.
+- `publish` with QoS 0 returns once the message is written. QoS 1 and 2 return when the broker has acknowledged it (PUBACK, or PUBREC, PUBREL and PUBCOMP).
+- `subscribe` takes a filter with the wildcards `+`, one level, and `#`, the rest. It gives the QoS the broker granted, which may be lower than the one asked for, and throws `rejected` when the broker refuses. `unsubscribe` takes the filter as it was given to `subscribe`.
+- `disconnect()` sends DISCONNECT, so the broker drops the will, and closes the connection. Pending publishes and subscriptions throw `closed`, and `messages` ends.
+
+## Messages
+
+```vex
+pub struct Message: Equatable {
+    pub let topic: string
+    pub let payload: Bytes
+    pub let qos: int = 0
+    pub let retain: bool = false
+    pub let duplicate: bool = false
+}
+```
+
+QoS is a plain `int`: 0 delivers a message at most once, 1 at least once, and 2 exactly once. A retained message is kept by the broker for clients that subscribe later. `duplicate` is set on a received message that the broker sent before.
+
+`client.messages` gives the messages that arrive for every subscription, for `for await`. The stream ends at `disconnect()`, or when the connection is lost for good.
+
+- A received QoS 1 or 2 message is acknowledged once the reader takes it from `messages`, so a program that stops before then gets it again from a broker that keeps its session.
+- QoS 2 messages are given once, even when the broker sends them again.
+
+## Topics
+
+`mqtt.topicMatches(filter, topic)` tells whether a filter matches a topic, as the broker decides it:
+
+```vex title="topics.vx"
+import "vex:mqtt"
+
+fn main() {
+    println(mqtt.topicMatches("kitchen/+/temperature", "kitchen/oven/temperature"))
+    println(mqtt.topicMatches("kitchen/#", "kitchen"))
+    println(mqtt.topicMatches("kitchen/+", "kitchen/oven/light"))
+}
+```
+
+```text title="Output"
+true
+true
+false
+```
+
+## Connection status
+
+```vex
+pub enum Status {
+    connected
+    reconnecting(attempt: int, error: MqttError)
+    disconnected
+}
+```
+
+`client.status` gives the changes of the connection, for a status light or a log. It ends at `disconnect()`. Changes before the first read of `status` aren't kept, so start reading it before `connect()`:
+
+```vex title="status.vx"
+import "vex:mqtt"
+
+async fn watch(client: mqtt.Client) {
+    for await s in client.status {
+        match s {
+            connected => println("online")
+            reconnecting(attempt, error) => println("retry {attempt}: {error}")
+            disconnected => println("offline")
+        }
+    }
+}
+
+async fn main() throws {
+    let client = mqtt.Client(host: "broker.local")
+    watch(client)
+    try await client.connect()
+    // ...
+    await client.disconnect()
+}
+```
+
+`isConnected` tells whether the client is connected now.
+
+### Keep-alive and reconnects
+
+- **Keep-alive.** When nothing was sent for `keepAlive` seconds, the client sends PINGREQ, and counts the connection as lost when no PINGRESP comes within half that time.
+- **Reconnects.** A lost connection is opened again after a delay that starts near 1 second and doubles up to 60, with jitter, until it works or `disconnect()` is called. `status` shows each attempt.
+- When the broker kept no session, the client subscribes again to every filter it holds. QoS 1 and 2 publishes the broker hadn't acknowledged are sent again, marked as duplicates.
+- `publish` and `subscribe` called during an outage wait for the connection. Waiting for an acknowledgement has no limit of its own; put [`time.timeout`](/docs/stdlib/time#timeout) around `publish` for one.
+- With `reconnect: false`, a lost connection ends `messages`, and what waits throws `connectionLost`.
+- A QoS 0 message being written when the connection drops is lost, as QoS 0 allows.
+
+## Errors
+
+```vex
+pub enum MqttError {
+    refused(code: int)
+    rejected(filter: string)
+    protocol(message: string)
+    invalid(reason: string)
+    network(error: net.NetError)
+    timeout
+    connectionLost(reason: string)
+    closed
+}
+```
+
+| Case | When |
+|---|---|
+| `refused(code:)` | The broker refused the connection. The CONNACK return code is 1 for an unsupported protocol version, 2 for a client id it rejects, 3 when the service is unavailable, 4 for a bad user name or password and 5 when the client isn't authorized |
+| `rejected(filter:)` | The broker refused a subscription |
+| `protocol(message:)` | The broker sent a malformed packet, or one it shouldn't send |
+| `invalid(reason:)` | An argument can't be sent, such as a topic with a wildcard or a QoS of 3 |
+| `network(error:)` | The connection itself failed, with the [`NetError`](/docs/stdlib/net#errors) |
+| `timeout` | The broker didn't accept the connection within `timeoutMs` |
+| `connectionLost(reason:)` | The connection was lost and the client doesn't reconnect |
+| `closed` | The client isn't connected, or `disconnect()` was called |
+
+```vex
+try await client.connect() catch e {
+    match e {
+        refused(code) => println("refused with code {code}")
+        network(error) => println("can't reach the broker: {error}")
+        _ => println("{e}")
+    }
+    return
+}
+```
+
+Packets from the broker are checked as the specification asks. A malformed one closes the connection, which then reconnects, rather than stopping the program.
+
+## Packets
+
+```vex
+pub enum Packet: Equatable {
+    connect(clientId: string, username: string?, password: Bytes?, keepAlive: int, cleanSession: bool, will: Message?)
+    connack(sessionPresent: bool, code: int)
+    publish(message: Message, id: int)
+    puback(id: int)
+    pubrec(id: int)
+    pubrel(id: int)
+    pubcomp(id: int)
+    subscribe(id: int, filters: [(string, int)])
+    suback(id: int, codes: [int])
+    unsubscribe(id: int, filters: [string])
+    unsuback(id: int)
+    pingreq
+    pingresp
+    disconnect
+
+    pub fn encode() -> Bytes
+    pub static fn decode(data: Bytes) throws(MqttError) -> (Packet, int)?
+}
+```
+
+`mqtt.Packet` is the protocol's control packets, for bridges, brokers and tests. `encode()` gives a packet's bytes. `Packet.decode(bytes)` gives the packet at the start of the bytes and how many bytes it takes, `nil` while they hold only part of it, and throws `protocol` for a malformed one.
+
+This program runs a small broker on loopback that grants each subscription and sends each publish back, and a client that talks to it:
+
+```vex title="loopback.vx"
+import "vex:mqtt"
+import "vex:net"
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)
+    let serving = broker(listener)
+
+    let client = mqtt.Client(host: "127.0.0.1", port: listener.address.port, clientId: "sensor")
+    try await client.connect()
+    let granted = try await client.subscribe("kitchen/#", qos: 1)
+    println("subscribed at QoS {granted}")
+    try await client.publish("kitchen/temperature", "21.5".toBytes(), qos: 1)
+
+    for await m in client.messages {
+        println("{m.topic}: {m.payload.decodeUtf8() ?? ""}")
+        break
+    }
+    await client.disconnect()
+    try await serving                    // the broker ends when the client disconnects
+    listener.close()
+}
+
+/// Answers one client: accepts it, grants its subscriptions and sends each publish back.
+async fn broker(listener: net.Listener) throws {
+    let s = try await listener.accept()
+    var buffer = Bytes()
+    while true {
+        let data = try await s.read()
+        if data.isEmpty {
+            break
+        }
+        buffer.append(data)
+        while let found = try mqtt.Packet.decode(buffer) {
+            let (packet, used) = found
+            buffer = buffer[used..buffer.len]
+            match packet {
+                connect(_, _, _, _, _, _) => try await s.write(mqtt.Packet.connack(sessionPresent: false, code: 0).encode())
+                subscribe(id, filters) => try await s.write(mqtt.Packet.suback(id: id, codes: filters.map(fn(f) => f.$2)).encode())
+                publish(message, id) => {
+                    try await s.write(mqtt.Packet.puback(id: id).encode())
+                    try await s.write(mqtt.Packet.publish(message: message, id: id).encode())
+                }
+                _ => {}
+            }
+        }
+    }
+    s.close()
+}
+```
+
+```text title="Output"
+subscribed at QoS 1
+kitchen/temperature: 21.5
+```
+
+## Limits
+
+- MQTT 5 (properties, reason codes, shared subscriptions), client certificates and WebSockets aren't built in yet.
+- Messages are kept in memory only, so a program that restarts doesn't resend what it published before.
+- Packet ids are chosen by the client, skipping those still in flight.
+- TLS has the limits of [`vex:net`](/docs/stdlib/net#platforms-and-limits) on each system.
+
+## See also
+
+- [vex:net](/docs/stdlib/net)
+- [vex:gpio](/docs/stdlib/gpio)
+- [Async and streams](/docs/concurrency/async)
+- [Cross builds and deploying to a board](/docs/tools/cross-builds)

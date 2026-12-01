@@ -1,0 +1,339 @@
+---
+title: vex:net
+description: API reference for vex:net, with TCP connections and listeners, UDP sockets, TLS clients and servers on each system's own TLS stack, timeouts, the NetError enum and the platform limits.
+---
+
+`vex:net` opens TCP connections and listeners, UDP sockets, and TLS connections as a client or a server. Every call that waits is async: other tasks and timers keep running until the socket is ready, so one program can serve many clients without threads. Failures are a `net.NetError` [enum](#errors).
+
+```vex title="echo.vx"
+import "vex:net"
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)     // port 0: the system picks one
+    serve(listener)
+
+    let s = try await net.connect("127.0.0.1", listener.address.port)
+    try await s.writeString("hello\n")
+    println(try await s.readLine() ?? "closed")
+    try await s.writeString("bye\n")
+    println(try await s.readLine() ?? "closed")
+    s.close()
+    listener.close()
+}
+
+async fn serve(listener: net.Listener) {
+    for await client in listener.connections() {
+        echo(client)                                          // each client in a task of its own
+    }
+}
+
+async fn echo(client: net.Socket) {
+    for await data in client.incoming() {
+        try await client.write(data) catch {
+            break
+        }
+    }
+    client.close()
+}
+```
+
+```text title="Output"
+hello
+bye
+```
+
+`serve(listener)` and `echo(client)` are called without `await`, so each runs as a [task](/docs/concurrency/async) of its own beside `main`.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `await net.connect(host, port, timeoutMs: 30000)` | A `Socket` connected to `host`, trying each of its addresses, IPv6 and IPv4, in the order the system prefers |
+| `await net.connectTls(host, port, timeoutMs: 30000, serverName: nil, caFile: nil, verifyCertificate: true)` | The same over TLS 1.2 or later, checking the server's certificate |
+| `await net.listen(host, port, backlog: 128)` | A `Listener` for TCP connections |
+| `await net.listenTls(host, port, certificateFile:, keyFile: nil, backlog: 128)` | A `Listener` whose connections are TLS |
+| `await net.bind(host, port)` | A `UdpSocket` for datagrams |
+| `await net.lookup(host)` | The numeric IPv4 and IPv6 addresses of a name |
+| `net.Address(host:, port:)` | A host and port; prints as `127.0.0.1:80` or `[::1]:80` |
+
+## TCP
+
+```vex
+pub async fn connect(host: string, port: int, timeoutMs: int = 30000) throws(NetError) -> Socket
+pub async fn listen(host: string, port: int, backlog: int = 128) throws(NetError) -> Listener
+
+pub struct Socket {
+    pub let localAddress: Address
+    pub let remoteAddress: Address
+    pub get isOpen -> bool
+
+    pub async fn read(max: int = 65536) throws(NetError) -> Bytes
+    pub async fn readExactly(count: int) throws(NetError) -> Bytes
+    pub async fn readLine() throws(NetError) -> string?
+    pub async fn incoming() -> Stream<Bytes>
+    pub async fn write(data: Bytes) throws(NetError)
+    pub async fn writeString(text: string) throws(NetError)
+    pub fn close()
+}
+
+pub struct Listener {
+    pub let address: Address
+
+    pub async fn accept() throws(NetError) -> Socket
+    pub async fn connections() -> Stream<Socket>
+    pub fn close()
+}
+```
+
+- `connect` resolves `host` and tries each of its addresses in turn. `timeoutMs` covers resolving, connecting and, for TLS, the handshake; 0 waits as long as the system does.
+- `listen` takes `"127.0.0.1"` or `"localhost"` for this machine only, or `""` for every interface, IPv6 and IPv4. Port 0 lets the system choose a free port, which `listener.address.port` then gives.
+- `read` gives the bytes that have arrived, waiting for at least one, and empty bytes once the other end has closed. `readExactly(count)` waits for exactly `count` bytes and throws `endOfStream` when the connection ends first. `readLine` gives the next line without its `\n` or `\r\n`, and `nil` at the end.
+- `incoming()` gives a [stream](/docs/concurrency/async#streams) of what arrives, in pieces as the network delivers them, for `for await`. It ends when either end closes or reading fails. `connections()` does the same for a listener's new connections.
+- `write` sends everything, waiting while the connection can't take more, so a slow reader slows the writer instead of filling memory.
+- `close()` closes the socket. Every task waiting to read, write or accept on it wakes and throws `closed`. Closing a listener ends its stream of connections; connections already accepted stay open.
+- Connections send small writes at once (`TCP_NODELAY`). Names that aren't numeric addresses resolve with the system's resolver on a thread of its own, so a slow DNS server doesn't stall the program.
+
+### Timeouts
+
+A read with a deadline of its own uses [`time.timeout`](/docs/stdlib/time#timeout). It gives `nil` when nothing came in time, and the connection stays usable:
+
+```vex title="deadline.vx"
+import "vex:net"
+import "vex:time"
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)
+    let s = try await net.connect("127.0.0.1", listener.address.port)
+    let peer = try await listener.accept()
+
+    let data = try await time.timeout(s.read(), 100)          // the peer sends nothing
+    println(if data == nil { "nothing in 100 ms" } else { "got data" })
+
+    try await peer.writeString("late\n")
+    println(try await s.readLine() ?? "closed")               // the socket is still usable
+    peer.close()
+    println(try await s.readLine() ?? "closed")
+    s.close()
+    listener.close()
+}
+```
+
+```text title="Output"
+nothing in 100 ms
+late
+closed
+```
+
+Cancelling a task stops its pending reads and writes, and nothing already read is lost.
+
+## UDP
+
+```vex
+pub async fn bind(host: string, port: int) throws(NetError) -> UdpSocket
+
+pub struct UdpSocket {
+    pub let localAddress: Address
+
+    pub async fn send(data: Bytes, to: Address) throws(NetError)
+    pub async fn receive(max: int = 65536) throws(NetError) -> Datagram
+    pub fn close()
+}
+
+pub struct Datagram {
+    pub let data: Bytes
+    pub let from: Address
+}
+```
+
+A datagram arrives whole or not at all, in any order. `bind` takes a host and port as `listen` does. `receive` gives the next datagram, cut to `max` bytes, with the address it came `from` for the reply:
+
+```vex title="ping.vx"
+import "vex:net"
+
+async fn main() throws {
+    let server = try await net.bind("127.0.0.1", 0)
+    let client = try await net.bind("127.0.0.1", 0)
+
+    try await client.send("ping".toBytes(), to: server.localAddress)
+    let d = try await server.receive()
+    println(d.data.decodeUtf8() ?? "")
+    try await server.send("pong".toBytes(), to: d.from)
+    println((try await client.receive()).data.decodeUtf8() ?? "")
+    server.close()
+    client.close()
+}
+```
+
+```text title="Output"
+ping
+pong
+```
+
+## TLS clients
+
+```vex
+pub async fn connectTls(host: string, port: int, timeoutMs: int = 30000, serverName: string? = nil, caFile: string? = nil, verifyCertificate: bool = true) throws(NetError) -> Socket
+```
+
+`connectTls` gives the same `Socket` as `connect`, so reading and writing don't change. It negotiates TLS 1.2 or later and checks that the server's certificate chains to a trusted root and is for `serverName`, which defaults to `host`:
+
+```vex title="head.vx"
+import "vex:net"
+
+async fn main() throws {
+    let tls = try await net.connectTls("example.com", 443)
+    try await tls.writeString("HEAD / HTTP/1.0\r\nHost: example.com\r\n\r\n")
+    for await chunk in tls.incoming() {
+        print(chunk.decodeUtf8() ?? "")
+    }
+}
+```
+
+- `caFile` names a PEM file of certificates to trust besides the system's, such as a private CA's or a test's.
+- `verifyCertificate: false` accepts any certificate and any name. It suits tests only: anyone on the path can then read and change the traffic.
+- `close()` sends a TLS close notice before closing the connection.
+
+## TLS servers
+
+```vex
+pub async fn listenTls(host: string, port: int, certificateFile: string, keyFile: string? = nil, backlog: int = 128) throws(NetError) -> Listener
+```
+
+`listenTls` gives the same `Listener` as `listen`, so serving code doesn't change. It serves the PEM certificate chain in `certificateFile`, leaf first, with the private key in `keyFile`; one file can hold both, and then `keyFile` can be left out.
+
+```vex title="secure.vx"
+import "vex:net"
+
+async fn main() throws {
+    let listener = try await net.listenTls("", 8443, certificateFile: "cert.pem", keyFile: "key.pem")
+    for await client in listener.connections() {
+        echo(client)                                          // the same code as for plain TCP
+    }
+}
+
+async fn echo(client: net.Socket) {
+    for await data in client.incoming() {
+        try await client.write(data) catch {
+            break
+        }
+    }
+    client.close()
+}
+```
+
+- An accepted socket runs its handshake on its first read or write, in the task that serves it. A client that connects and stays silent holds up only its own task, and a failed handshake throws `tls` there.
+- The key may be PKCS #8 (`BEGIN PRIVATE KEY`), EC (`BEGIN EC PRIVATE KEY`) or RSA (`BEGIN RSA PRIVATE KEY`), unencrypted. Files that can't be read, or hold no key, throw `tls` from `listenTls`.
+- To try a server locally, make a CA and a certificate for `localhost` signed by it, and pass the CA's file as `caFile` to `connectTls`. The certificate needs `localhost` as a subject alternative name and server authentication as its extended key usage, which macOS checks.
+
+## Addresses and names
+
+```vex
+pub struct Address: Hashable {
+    pub let host: string
+    pub let port: int
+}
+
+pub async fn lookup(host: string) throws(NetError) -> [string]
+```
+
+An `Address` prints as `host:port`, with an IPv6 host in brackets:
+
+```vex title="address.vx"
+import "vex:net"
+
+fn main() {
+    println(net.Address(host: "127.0.0.1", port: 80))
+    println(net.Address(host: "::1", port: 443))
+}
+```
+
+```text title="Output"
+127.0.0.1:80
+[::1]:443
+```
+
+`lookup(host)` gives the numeric addresses of a name, such as `["::1", "127.0.0.1"]` for `localhost`, in the order the system prefers.
+
+## Errors
+
+```vex
+pub enum NetError {
+    refused(address: string)
+    timeout
+    dnsFailed(host: string, reason: string)
+    unreachable(address: string, reason: string)
+    reset
+    addressInUse(address: string)
+    closed
+    endOfStream
+    tls(reason: string)
+    certificate(reason: string)
+    other(reason: string)
+}
+```
+
+| Case | When |
+|---|---|
+| `refused(address:)` | Nothing listens at the address |
+| `timeout` | `timeoutMs` ran out, or the system gave up waiting |
+| `dnsFailed(host:, reason:)` | The name couldn't be resolved |
+| `unreachable(address:, reason:)` | No route leads to the address, or the network is down |
+| `reset` | The other end reset the connection, or went away during a write |
+| `addressInUse(address:)` | Another socket already uses the address given to `listen` or `bind` |
+| `closed` | This program closed the socket |
+| `endOfStream` | The other end closed before `readExactly` got its bytes |
+| `tls(reason:)` | The TLS handshake or a TLS record failed |
+| `certificate(reason:)` | The server's certificate isn't trusted, or isn't for its name |
+| `other(reason:)` | Any other failure, with the system's reason |
+
+Every function throws `NetError`, so a `catch` can [`match`](/docs/language/errors#typed-errors) the cases. A `NetError` prints as a sentence, such as `connection refused by 127.0.0.1:8080`.
+
+```vex title="refused.vx"
+import "vex:net"
+
+async fn main() throws {
+    let listener = try await net.listen("127.0.0.1", 0)
+    let port = listener.address.port
+    listener.close()                                          // nothing listens there now
+
+    let s = try await net.connect("127.0.0.1", port) catch e {
+        match e {
+            refused(_) => println("nothing listens there")
+            timeout => println("too slow")
+            _ => println("failed: {e}")
+        }
+        return
+    }
+    s.close()
+}
+```
+
+```text title="Output"
+nothing listens there
+```
+
+On Linux, a write to a connection the other end closed throws `reset` instead of ending the program with `SIGPIPE`: `vex:net` ignores that signal unless the program set its own handler.
+
+## Platforms and limits
+
+TLS uses each system's own stack and trust store:
+
+| System | TLS stack | Versions | Trusted roots |
+|---|---|---|---|
+| Linux | OpenSSL 3's libssl | TLS 1.2 and 1.3 | The distribution's CA bundle, or `SSL_CERT_FILE` |
+| macOS | Secure Transport | TLS 1.2 | The system keychain |
+| Windows | SChannel | TLS 1.2 | The Windows certificate store |
+
+- Building a program that imports `vex:net` on Linux needs OpenSSL's development files (`apt install libssl-dev` or `dnf install openssl-devel`). The Linux SDKs bundle them, so [cross builds](/docs/tools/cross-builds) need nothing more.
+- Client certificates, on either side, and certificate pinning aren't offered yet.
+- A certificate for an IP address is checked on Linux and macOS, but may be refused on Windows.
+- On macOS and Windows a server's key isn't checked against its certificate until a handshake, where a wrong key makes every handshake fail. OpenSSL checks it in `listenTls`.
+- SChannel can only use a key that Windows stores, so on Windows `listenTls` imports the key into a key container of the user's, named `vex-net-...`, and deletes it once the listener and its connections are closed or collected. A program killed before then leaves it behind in the user's key store.
+- A socket belongs to the [isolate](/docs/concurrency/isolates) that opened it.
+
+## See also
+
+- [vex:mqtt](/docs/stdlib/mqtt), an MQTT client built on `vex:net`
+- [Async and streams](/docs/concurrency/async)
+- [vex:time](/docs/stdlib/time#timeout) for timeouts
+- [Errors](/docs/language/errors)
