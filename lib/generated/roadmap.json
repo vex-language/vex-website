@@ -871,7 +871,7 @@
           {
             "id": "V-194",
             "text": "`vex bind c`: generates Vex declarations from C headers through clang's AST, filtered by name prefix, and a `bind` entry in the `[c]` section of `package.toml` that regenerates them on build",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           },
           {
@@ -932,7 +932,7 @@
           {
             "id": "V-506",
             "text": "Debug adapter, `vex dap`: breakpoints, stepping, call stacks and variables shown as Vex values over lldb, for any editor that speaks the Debug Adapter Protocol",
-            "status": "todo",
+            "status": "done",
             "size": "L"
           }
         ]
