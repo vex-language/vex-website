@@ -494,6 +494,24 @@
             "text": "Platform conditionals: `os.target` and `os.arch` as compile-time constants whose dead branches are skipped, and per-target `[c]` sources in `package.toml`",
             "status": "done",
             "size": "M"
+          },
+          {
+            "id": "V-198",
+            "text": "Dynamic types for view diffing: `x.runtimeType` giving a `Type` that compares, hashes and has a `.name`, with ids hashed from qualified names so they survive a reload; `AnyHashable` for type-erased keys; `x is ForEach` for any instance of a generic type; optionals of hashable types as hashable; `===` on function values, and function fields compared by identity in derived `==`",
+            "status": "done",
+            "size": "M"
+          },
+          {
+            "id": "V-199",
+            "text": "Derived field listings: a struct lists, in declaration order, its fields whose type implements a given interface, generated as `Equatable` and `Hashable` are, so a framework can carry `State` fields over on rebuild",
+            "status": "done",
+            "size": "M"
+          },
+          {
+            "id": "V-619",
+            "text": "Implicit member shorthand for static members: `.name` and `.name(args)` where a struct or enum is expected find its cases, then its static methods and constants of that type, through optionals, as in Swift; patterns stay cases only",
+            "status": "done",
+            "size": "S"
           }
         ]
       },
@@ -629,6 +647,18 @@
           {
             "id": "V-170",
             "text": "List conversion between element types: `[B]` passed as `[A]` for a fresh copy, and `cast<A>()`",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-196",
+            "text": "Interfaces: generic methods in interface extensions, and defaults from sub-interfaces",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-197",
+            "text": "`@deprecated(\"message\")` on any public declaration, warning at each use from another module, in `vex doc` and the editor",
             "status": "done",
             "size": "S"
           }
@@ -969,6 +999,30 @@
             "text": "Publish the plugins to the VS Code Marketplace, Open VSX and the JetBrains Marketplace",
             "status": "todo",
             "size": "S"
+          },
+          {
+            "id": "V-515",
+            "text": "Extension commands: frameworks installed in `<vex-sdk>/extensions/` add `vex` subcommands, `vex new` templates and `vex doctor` checks through an `extension.toml`, with `vex-<cmd>` on `PATH` as a fallback; the UI framework's app commands use it",
+            "status": "todo",
+            "size": "M"
+          },
+          {
+            "id": "V-516",
+            "text": "Test clock: `time.testClock()` in `vex test` replaces the clock that `vex:time`, `vex:datetime`, `sleep` and `timeout` read with one that moves only through `clock.advance(ms)`, firing timers in order and running the tasks they wake without real waiting, and jumping to the next timer when nothing else can run; other builds leave its code out",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-517",
+            "text": "Fatal error hook: `os.onFatalError { e in ... }` registers a function the runtime calls once, on the failing thread, with a `FatalError` (message, the failing `.vx` file and line, and the stack as frames) after any runtime error, before the program exits; the program exits with the same status whatever the hook does, and a hook that fails or errors again is cut short",
+            "status": "todo",
+            "size": "M"
+          },
+          {
+            "id": "V-518",
+            "text": "Release stack traces without the cost of `--traces`: `vex build --symbols <file>` keeps a map from code addresses to `.vx` functions and lines, a plain build records return addresses at a fatal error, the hook's frames carry addresses when lines aren't known, and `vex symbolize <symbols> <trace>` turns them back into `.vx` lines, as with dSYM files or split debug info",
+            "status": "todo",
+            "size": "L"
           }
         ]
       }
@@ -983,12 +1037,6 @@
       {
         "title": null,
         "tasks": [
-          {
-            "id": "V-600",
-            "text": "Navigation and routing",
-            "status": "todo",
-            "size": "L"
-          },
           {
             "id": "V-608",
             "text": "`vex:net`: TCP and UDP sockets and TLS clients and servers on the event loop, using each system's own stack (Network.framework, SChannel, OpenSSL); needed by V-601 and V-805",
@@ -1038,12 +1086,6 @@
             "size": "L"
           },
           {
-            "id": "V-606",
-            "text": "Accessibility checks",
-            "status": "todo",
-            "size": "L"
-          },
-          {
             "id": "V-609",
             "text": "`vex:compress`: gzip, zlib and raw deflate, whole and in pieces; `vex:http` asks for gzip and decodes it, whole and streamed, as Go and Dart do, with an opt-out",
             "status": "done",
@@ -1053,6 +1095,72 @@
             "id": "V-610",
             "text": "`vex clean` empties the build cache of compiled C libraries too, with `--build` and `--packages` to choose, and the build cache trims objects no build has used for days",
             "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-611",
+            "text": "Local path dependencies: `ui = { path = \"../..\" }` in `package.toml` uses a folder on disk, read on every build, with path dependencies of its own; `package.lock` records its path, not a hash",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-612",
+            "text": "`vex test ./...` runs the tests of every project folder under a directory, as Go does, with a summary per folder",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-613",
+            "text": "`vex test <module folder>` and `vex test ./...` run the tests of module subfolders inside a package (such as `ui/state/`), not only folders with a `package.toml`; needs the test loader, so it waits for the editor work on test loading to merge",
+            "status": "todo",
+            "size": "S"
+          },
+          {
+            "id": "V-614",
+            "text": "Build a dependency's `[c]` section into the program: its `sources` (`.c`, `.m`, `.o`, `.a`), headers, flags, `libs` and `bind` entries, per target, cached like the standard library's C; needed by `package:ui`'s C runtime and platform layers",
+            "status": "done",
+            "size": "L"
+          },
+          {
+            "id": "V-615",
+            "text": "`vex:process`: start programs with an argument list (no shell), environment and working folder; stream stdin, stdout and stderr asynchronously; wait for the exit status; kill; with a timeout",
+            "status": "todo",
+            "size": "M"
+          },
+          {
+            "id": "V-616",
+            "text": "Library outputs: `vex build --archive` (a static `.a`) and `--shared` (`.dylib`, `.so`, `.dll`) with exported entry points, for embedding Vex code in an iOS or Android host app; a library has no C `main`: `vex_start()` initialises the runtime and runs `main`'s setup, then returns, the host's thread drives the loop through `vex_poll` from then on, and the collector's stack base is right for threads the host owns (UIKit's `UIApplicationMain`, a JNI call on Android)",
+            "status": "todo",
+            "size": "M"
+          },
+          {
+            "id": "V-617",
+            "text": "Waking a host run loop: `vex_wake_fd()` gives a descriptor that becomes readable when the event loop has work (isolate results, channels, C threads, descriptors, timers due), so a host sleeps on it (a CFRunLoop source, `ALooper_addFd`) instead of calling `vex_poll` every 10 ms",
+            "status": "todo",
+            "size": "S"
+          },
+          {
+            "id": "V-618",
+            "text": "`vex_poll` called from inside a task is a runtime error that names the cause, instead of returning 0 and running nothing; `Future.isDone`",
+            "status": "todo",
+            "size": "S"
+          },
+          {
+            "id": "V-620",
+            "text": "Callbacks C doesn't keep: a way to declare a `fn(...)` parameter as used only during the call (as Swift's non-escaping closures), whose context is released when the extern call returns, so C that calls back synchronously and never calls `vex_release` doesn't leave a kept context per call; `vex bind` marks them where the header shows it; and a count of kept callback contexts that tests can read, to check that C released what it should",
+            "status": "todo",
+            "size": "M"
+          },
+          {
+            "id": "V-621",
+            "text": "Build mode constant: `os.isDebug`, a compile-time `bool` that is `true` in `vex run`, `vex test` and `vex build --debug` and `false` in other builds, so `if os.isDebug { ... }` code is left out of release builds entirely, as Dart's `kDebugMode`",
+            "status": "todo",
+            "size": "S"
+          },
+          {
+            "id": "V-622",
+            "text": "Tests that expect a fatal error: `@fatal(\"message\") test \"name\" { ... }` passes only when the test stops with a runtime error whose message contains the text, as Rust's `should_panic`; each test already runs in its own process; needs the test loader, so it waits for the editor work on test loading to merge",
+            "status": "todo",
             "size": "S"
           }
         ]
