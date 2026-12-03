@@ -1,6 +1,6 @@
 ---
 title: vex:compress
-description: API reference for vex:compress, which compresses and decompresses gzip, zlib and raw deflate data, whole or in pieces, with zlib built into every program, and the CompressError enum.
+description: API reference for vex:compress, which compresses and decompresses gzip, zlib and raw deflate data, whole or in pieces, with an optional limit on the decoded size, with zlib built into every program, and the CompressError enum.
 ---
 
 `vex:compress` compresses and decompresses DEFLATE data in its three containers: gzip, as `.gz` files and HTTP bodies hold it; zlib, as PNG images hold it; and raw deflate, as zip files hold it. [`encode`](#encode-and-decode) and [`decode`](#encode-and-decode) work on whole [`Bytes`](/docs/stdlib/built-ins#bytes); an [`Encoder`](#encoder) or [`Decoder`](#decoder) takes the data in pieces, as it comes from a file or a socket.
@@ -33,11 +33,11 @@ The codec is [zlib](https://zlib.net) 1.3.2, built into the program, so it works
 | Declaration | What it is for |
 |---|---|
 | [`compress.encode(data, format: .gzip, level: 6)`](#encode-and-decode) | `data` compressed, at a level from 0 (stored) to 9 (smallest) |
-| [`compress.decode(data, format: .gzip)`](#encode-and-decode) | The data that `data` holds, throwing a `CompressError` |
+| [`compress.decode(data, format: .gzip, maxBytes: nil)`](#encode-and-decode) | The data that `data` holds, throwing a `CompressError`; with `maxBytes`, `tooLarge` once it would decode to more |
 | [`compress.Format`](#formats) | `.gzip`, `.zlib` or `.deflate` |
 | [`compress.Encoder(format: .gzip, level: 6)`](#encoder) | `e.add(data)` gives the compressed bytes ready so far, often none; `e.finish()` gives the rest |
-| [`compress.Decoder(format: .gzip)`](#decoder) | `d.add(data)` gives the data decoded so far; `d.finish()` throws `truncated` unless the stream ended; `d.isDone` |
-| [`compress.CompressError`](#errors) | `corrupt(reason:)` or `truncated` |
+| [`compress.Decoder(format: .gzip, maxBytes: nil)`](#decoder) | `d.add(data)` gives the data decoded so far, throwing `tooLarge` once the whole stream passes `maxBytes`; `d.finish()` throws `truncated` unless the stream ended; `d.isDone` |
+| [`compress.CompressError`](#errors) | `corrupt(reason:)`, `truncated` or `tooLarge(limit:)` |
 
 ## Formats
 
@@ -63,12 +63,14 @@ pub enum Format {
 
 ```vex
 pub fn encode(data: Bytes, format: Format = .gzip, level: int = 6) -> Bytes
-pub fn decode(data: Bytes, format: Format = .gzip) throws(CompressError) -> Bytes
+pub fn decode(data: Bytes, format: Format = .gzip, maxBytes: int? = nil) throws(CompressError) -> Bytes
 ```
 
 `encode` returns `data` compressed in `format`. `level` runs from 0, which stores the data without compressing it, through 1, the fastest, to 9, the smallest; 6 is zlib's balance of the two. A level outside 0 to 9 stops the program.
 
 `decode` returns the data that `data`, compressed in `format`, holds, and throws a [`CompressError`](#errors) when it is damaged or cut short. Anything after the end of the stream, other than further gzip members, is `corrupt`.
+
+With `maxBytes`, `decode` throws `tooLarge(limit:)` once the data would decode to more than that many bytes; see [Size limits](#size-limits).
 
 Files are `Bytes` from [`vex:fs`](/docs/stdlib/fs):
 
@@ -103,6 +105,7 @@ An `Encoder` compresses data given in pieces, so a large file or a stream of rec
 ```vex
 pub struct Decoder {
     pub let format: Format = .gzip
+    pub let maxBytes: int? = nil
     pub get isDone -> bool
 
     pub fn add(data: Bytes) throws(CompressError) -> Bytes
@@ -110,7 +113,7 @@ pub struct Decoder {
 }
 ```
 
-A `Decoder` decodes data given in pieces of any size, down to single bytes. Each `add` returns what the data so far holds, and `finish` throws `truncated` when the stream hasn't ended. `isDone` tells whether the input so far holds a whole stream: for gzip, at least one whole member.
+A `Decoder` decodes data given in pieces of any size, down to single bytes. Each `add` returns what the data so far holds, and `finish` throws `truncated` when the stream hasn't ended. With `maxBytes`, `add` throws `tooLarge(limit:)` once the whole stream decodes to more than that many bytes. `isDone` tells whether the input so far holds a whole stream: for gzip, at least one whole member.
 
 ```vex title="pieces.vx"
 import "vex:compress"
@@ -149,8 +152,35 @@ true
 ```
 
 - A `Decoder` that threw throws the same error again for every later call.
-- Using an `Encoder` or `Decoder` after `finish()`, `isDone` included, stops the program.
-- Decoding has no size limit: something small that expands hugely takes the memory it expands to. Read untrusted data with a `Decoder`, and stop when it has given as much as you will accept.
+- Using an `Encoder` or `Decoder` after `finish()`, `isDone` included, stops the program, and so does a negative `maxBytes`.
+
+## Size limits
+
+By default, as in Go and Dart, decoding has no size limit: something small that expands hugely takes the memory it expands to. For untrusted data, pass `maxBytes` to `decode` or to a `Decoder`. Decoding stops within 64 KiB past the limit and throws `tooLarge(limit:)`, which a `Decoder` then throws again, so a few kilobytes that would inflate to gigabytes never take much more memory than the limit:
+
+```vex title="limit.vx"
+import "vex:compress"
+
+fn main() {
+    let bomb = compress.encode(Bytes(count: 10_000_000), level: 9) // ten million zero bytes
+    println("{bomb.len} bytes packed")
+    let out = try compress.decode(bomb, maxBytes: 1_000_000) catch e {
+        match e {
+            tooLarge(limit) => println("refused: more than {limit} bytes")
+            _ => println("damaged: {e}")
+        }
+        return
+    }
+    println(out.len)
+}
+```
+
+```text title="Output"
+9750 bytes packed
+refused: more than 1000000 bytes
+```
+
+[`http.Client(maxDecompressedBytes:)`](/docs/stdlib/http#compression) puts the same limit on gzip response bodies.
 
 ## Errors
 
@@ -158,6 +188,7 @@ true
 pub enum CompressError {
     corrupt(reason: string)
     truncated
+    tooLarge(limit: int)
 }
 ```
 
@@ -165,6 +196,7 @@ pub enum CompressError {
 |---|---|
 | `corrupt(reason:)` | The data isn't in the format, or is damaged: a checksum or size that doesn't match, an invalid code, or bytes after the end |
 | `truncated` | The data stops before the end of the stream |
+| `tooLarge(limit:)` | The data decodes to more than `maxBytes`, which `limit` holds. Its message is `the decompressed data is larger than <limit> bytes` |
 
 ```vex title="damaged.vx"
 import "vex:compress"
@@ -176,6 +208,7 @@ fn main() {
             match e {
                 truncated => println("cut short: {e}")
                 corrupt(reason) => println("damaged: {reason}")
+                tooLarge(limit) => println("over {limit} bytes")
             }
             continue
         }
@@ -194,7 +227,7 @@ damaged: not gzip data
 - zlib is compiled the first time a program that imports `vex:compress` is built, for each compiler and target, which takes a moment, and is kept in the [build cache](/docs/tools/cli#vex-clean); later builds link it at once. Its functions stay private to the program, so a project may link another zlib of its own.
 - It works on macOS, Linux, Windows and in cross builds, but not on [microcontrollers](/docs/tools/microcontrollers): building for `rp2040` stops with `rp2040 has no operating system, so vex:compress can't be used there`.
 - Only DEFLATE is offered. Brotli, Zstandard, bzip2 and the zip archive format, with its directory of files, aren't.
-- CI tests round trips in every format and level, data in pieces down to single bytes, streams written by Python's `gzip` and `zlib` with every optional header field, and damaged and cut-off data.
+- CI tests round trips in every format and level, data in pieces down to single bytes, streams written by Python's `gzip` and `zlib` with every optional header field, and damaged and cut-off data, and the size limit.
 
 ## See also
 
