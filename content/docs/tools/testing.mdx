@@ -1,6 +1,6 @@
 ---
 title: Testing
-description: Writing test blocks and _test.vx files, checking values with expect, running them with vex test, -filter and -timeout, the exact output format, how each test runs in its own process, and the compile errors for misuse.
+description: Writing test blocks and _test.vx files, checking values with expect, running them with vex test, ./..., -filter and -timeout, the test clock, the exact output format, how each test runs in its own process, and the compile errors for misuse.
 ---
 
 Tests are part of the language. A `test` block names a test and holds its code, `expect` checks a condition, and `vex test` builds and runs every test of a project or a file. Other builds, `vex run`, `vex build` and `vex emit-c`, leave tests out, so they cost nothing in the program you ship.
@@ -232,7 +232,7 @@ A program built for tests needs no `main`, and its `main` doesn't run.
 ## Running tests
 
 ```text
-vex test [file or folder] [flags]
+vex test [file or folder | dir/...] [flags]
 ```
 
 The target works as for the other commands (see [File mode and project mode](/docs/tools/cli#file-mode-and-project-mode)):
@@ -242,6 +242,7 @@ The target works as for the other commands (see [File mode and project mode](/do
 | nothing | The project in the current folder: its top-folder `.vx` and `_test.vx` files |
 | a folder | The project in that folder, which must have a `package.toml` |
 | `file.vx` | The tests in that one file. Other files, `_test.vx` ones included, aren't read |
+| `./...` or `dir/...` | Every project folder under the current folder, or under `dir`; see [Every project in a folder](#every-project-in-a-folder) |
 
 A `_test.vx` file usually needs the rest of its project, so run it through the project. Given alone, it is a single-file program, and names from the other files are unknown:
 
@@ -318,6 +319,29 @@ vex test calc -filter parses
 ```
 
 File names in the output are shown as they are reached from the target, so running from the parent folder gives `calc/main_test.vx`.
+
+### Every project in a folder
+
+`vex test ./...` runs the tests of every project folder under the current one, as Go's `go test ./...` does: each folder with its own `package.toml`, such as a package and the examples inside it. `vex test packages/...` starts from another folder. The folders are tested one at a time, as `vex test <folder>` would test each, so their output doesn't interleave, and a summary lists each as `ok`, `FAIL`, or `-` when it has no tests:
+
+```sh
+vex test ./...
+```
+
+```text title="Output"
+=== .
+✓ greets by name
+
+1 test: 1 passed, 0 failed
+
+ok    .
+-     example (no tests)
+
+1 folder: 1 passed, 0 failed
+```
+
+- Folders starting with `.` or `_`, and folders named `testdata`, are skipped, as in Go.
+- The exit status is 1 when any folder fails. Flags such as `-filter` apply to every folder, and a folder where `-filter` matches no test fails.
 
 ## The output
 
@@ -444,12 +468,60 @@ test "loads two items" {
 
 A future that can fail needs `try run(...)` in a `throws` test. After the test's body, its process also finishes the tasks and timers it started, as a program does after `main`.
 
+## Controlling time
+
+Code that sleeps, sets timeouts or reads the time can be tested without waiting. `time.testClock()` gives the test a clock that moves only when told to, and `clock.advance(ms)` moves it forward:
+
+```vex title="clock.vx"
+import "vex:time"
+import "vex:datetime"
+
+var attempts = 0
+
+async fn fetchWithRetry() -> string {
+    attempts += 1
+    await time.sleep(1000) // waits a second before trying again
+    attempts += 1
+    return "ok"
+}
+
+test "retries after a second" {
+    let clock = time.testClock()
+    let job = fetchWithRetry()
+    clock.advance(999)
+    expect(attempts == 1)
+    clock.advance(1) // the sleep ends, and the retry runs
+    expect(attempts == 2)
+    expect(run(job) == "ok")
+}
+
+test "dates repeat on every run" {
+    time.testClock(unix: 1700000000)
+    run(time.sleep(60_000)) // no timers but this one, so the clock jumps to it
+    expect(time.unix() == 1700000060)
+    expect(datetime.now().year == 2023)
+}
+```
+
+```text title="vex test clock.vx"
+✓ retries after a second
+✓ dates repeat on every run
+
+2 tests: 2 passed, 0 failed
+```
+
+- From then on `time.nanos()`, `time.unix()`, `time.sleep`, `time.timeout` and `datetime.now()` read the test clock. It starts at 2000-01-01 00:00 UTC, so dates are the same on every run; `time.testClock(unix: 1700000000)` starts it elsewhere. The time zone stays the system's.
+- `clock.advance(ms)` completes each timer due by then in order, and runs the tasks it wakes before moving on to the next, all without real waiting.
+- When nothing can run and only timers are left, as in `run(future)` or at the end of the test, the clock jumps to the next timer, as Kotlin's `runTest` does. A test waiting for a file, the network or another isolate keeps its time until that comes.
+- A test starts its clock once. Timers set before it keep the time left until they are due. Async code can't call `advance`, and other isolates keep the real clock.
+- The clock works only in tests run by `vex test`; elsewhere `testClock()` stops the program. Other builds leave its code out, so it costs normal programs nothing.
+
 ## Exit status
 
 | Status | When |
 |---|---|
 | 0 | Every test that ran passed, or the program has no tests |
-| 1 | A test failed, `-filter` matched no test, or the tests didn't compile |
+| 1 | A test failed, `-filter` matched no test, the tests didn't compile, or, with `./...`, any folder failed |
 | 2 | A usage error, such as an unknown flag, `-filter` or `-timeout` without a value, a `-timeout` that isn't a whole number of seconds, or more than one target |
 
 ## Compile errors

@@ -1,6 +1,6 @@
 ---
 title: vex:time
-description: API reference for vex:time, which reads the monotonic and wall clocks, gives futures that complete after a delay, and puts a time limit on a future.
+description: API reference for vex:time, which reads the monotonic and wall clocks, gives futures that complete after a delay, puts a time limit on a future, and gives tests a clock they control.
 ---
 
 `vex:time` reads the clock. It has four functions: `nanos` for measuring how long code takes, `unix` for the current date and time as a number, `sleep` for waiting inside async code, and `timeout` for giving up on a future that takes too long.
@@ -36,6 +36,7 @@ fn main() {
 | [`unix()`](#unix) | Seconds since 1970-01-01 UTC |
 | [`sleep(ms)`](#sleep) | A `Future<void>` that completes after `ms` milliseconds |
 | [`timeout(future, ms)`](#timeout) | The future's value as an optional, `nil` if `ms` milliseconds pass first |
+| [`testClock(unix:)`](#testclock) | A `TestClock` for the running test, which moves only through `advance(ms)` |
 
 For dates, calendar fields, time zones, durations and ISO 8601 text, use [vex:datetime](/docs/stdlib/datetime). `vex:time` stays the module for measuring and waiting; `time.sleep(d.inMillis)` waits for a `datetime.Duration`.
 
@@ -220,8 +221,32 @@ error: time.timeout gives nil when the time runs out, so the future's value can'
 
 See [Timeouts](/docs/concurrency/async#timeouts) for more examples, and [Cancellation](/docs/concurrency/async#cancellation) for cancelling futures yourself with `cancel()`.
 
+## testClock
+
+```vex
+pub fn testClock(unix: int = 946684800) -> TestClock
+```
+
+Replaces the clock of the running test with one that moves only when told to, so tests of code that sleeps, sets timeouts or reads the time run without waiting and give the same dates on every run.
+
+- **Parameters:** `unix`, the time the clock starts at, in seconds since 1970-01-01 UTC; by default 2000-01-01 00:00 UTC.
+- **Returns:** A `TestClock`. `clock.advance(ms)` moves it `ms` milliseconds forward at once: each timer due by then completes in order, and the tasks it wakes run before the next.
+- **Errors:** It stops the program outside tests run by `vex test`, when the test already has a test clock, and for a time before 1970 or after 2116. `advance` stops it for a negative `ms` or when called from async code.
+
+From then on `nanos()`, `unix()`, `sleep`, `timeout` and `vex:datetime`'s `now()` read the test clock. When nothing else can run and only timers are waiting, as in `run(future)`, it jumps to the next timer. Other builds leave its code out. See [Controlling time](/docs/tools/testing#controlling-time) for an example.
+
+```vex
+test "a minute passes at once" {
+    let clock = time.testClock()
+    let start = time.unix()
+    clock.advance(60_000)
+    expect(time.unix() - start == 60)
+}
+```
+
 ## See also
 
+- [Testing: controlling time](/docs/tools/testing#controlling-time)
 - [vex:datetime](/docs/stdlib/datetime)
 - [Async and await](/docs/concurrency/async)
 - [Concurrency overview](/docs/concurrency)
