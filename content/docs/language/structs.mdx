@@ -714,6 +714,8 @@ error: 'guest' is a static method
 
 A `const` inside a struct must be `static`.
 
+Where a struct is expected, a static member that gives one can be written with a leading dot, as enum cases are: `let f: Font = .title` or `draw(font: .body(scale: 2))`. See [Static members with `.name`](/docs/language/enums#static-members-with-name).
+
 ### `Self`
 
 Inside a struct's methods, `Self` is another name for the struct's own type. It saves repeating a long name, and is how [interfaces](/docs/language/interfaces#static-requirements-and-self) refer to the type that implements them:
@@ -1167,26 +1169,65 @@ true
 
 `!=`, `list.contains`, `list.indexOf` and the `Equatable` constraint come with it. Enums can list them too; their `==` compares the case and then its values.
 
-- `Equatable` needs every field to have `==`. A field such as a function or an interface value doesn't:
+- `Equatable` needs every field to have `==`. An interface value doesn't:
 
 ```vex title="eqerr.vx"
-struct Button: Equatable {
+interface Shape {
+    fn area() -> float
+}
+
+struct Slot: Equatable {
     title: string
-    onTap: fn()
+    shape: Shape
 }
 
 fn main() {}
 ```
 
 ```text title="Output"
-error: field 'onTap' is fn(), which has no ==, so Button can't be Equatable
- --> eqerr.vx:3:12
+error: field 'shape' is Shape, which has no ==, so Slot can't be Equatable
+ --> eqerr.vx:7:12
   |
-3 |     onTap: fn()
-  |            ^^^^ write your own operator ==
+7 |     shape: Shape
+  |            ^^^^^ write your own operator ==, comparing it with ===
 ```
 
-- `Hashable` needs every field to be hashable, or a `float`.
+- A field holding a function, or an optional one, compares by identity (`===`) in the derived `==`, so a struct with an action works. A closure made anew each time makes the struct unequal to the old one, which errs on the side of "changed". Such a struct can't be `Hashable`.
+- `Hashable` needs every field to be hashable, or a `float`. Optionals of hashable types are hashable, and `nil` hashes apart from every value:
+
+```vex title="button.vx"
+struct Button: Equatable {
+    label: string
+    action: fn()
+}
+
+struct Size: Hashable {
+    width: float?
+    height: float?
+}
+
+fn save() {
+    println("saved")
+}
+
+fn main() {
+    let a = Button(label: "Save", action: save)
+    let b = Button(label: "Save", action: save)
+    let c = Button(label: "Save", action: fn() { println("saved") })
+    println(a == b, a == c)
+
+    let sizes: Set<Size> = [Size(width: 10, height: nil), Size(width: 10, height: nil)]
+    var names: [int?: string] = [nil: "none"]
+    names[1] = "one"
+    println(sizes.len, names[nil] ?? "?", names[1] ?? "?")
+}
+```
+
+```text title="Output"
+true false
+1 none one
+```
+
 - A generic struct lists the constraint on its parameter: `struct Box<T: Equatable>: Equatable`.
 - A struct can contain itself, such as `next: Node?`; the comparison follows the fields.
 
@@ -1215,6 +1256,85 @@ true
 ```
 
 Leaving out `hash` gives `Email writes its own ==, so it needs a matching fn hash() -> int to be Hashable`. `hash` takes no parameters and returns `int`.
+
+### Field listings
+
+`Fields<T>` lists a struct's fields of type `T`, in the order they are declared. As with `Equatable` and `Hashable`, the compiler writes it: a struct that lists `Fields<Disposable>` gets `fn fields() -> [Disposable]`:
+
+```vex title="fields.vx"
+interface Disposable {
+    fn dispose()
+}
+
+struct File: Disposable {
+    path: string
+    fn dispose() {
+        println("closed {path}")
+    }
+}
+
+struct Session: Fields<Disposable> {
+    log: File
+    id: int
+    cache: File
+}
+
+fn main() {
+    let session = Session(log: File(path: "app.log"), id: 7, cache: File(path: "cache.db"))
+    for d in session.fields() {
+        d.dispose()
+    }
+    println(session.fields().len)
+}
+```
+
+```text title="Output"
+closed app.log
+closed cache.db
+2
+```
+
+An interface that extends `Fields<T>` gives the listing to every struct that implements it, without opting in, so a framework can reach the state of every view:
+
+```vex title="views.vx"
+interface AnyState {
+    fn describe() -> string
+}
+
+struct State<T>: AnyState {
+    value: T
+    fn describe() -> string => "State({value})"
+}
+
+interface View: Fields<AnyState> {
+    fn render() -> string
+}
+
+struct Counter: View {
+    title: string
+    count = State(value: 0)
+    on = State(value: true)
+    fn render() -> string => "{title}: {count.value}"
+}
+
+fn main() {
+    let views: [View] = [Counter(title: "a")]
+    for f in views[0].fields() {
+        println(f.describe())
+    }
+}
+```
+
+```text title="Output"
+State(0)
+State(true)
+```
+
+- A field is listed when its declared type is a `T`: `T` itself, a struct or enum that implements it, or an interface that extends it. Fields of other types are left out.
+- A field that holds a `T` inside an optional, list, set or map, such as `State<int>?` or `[File]`, is an error, since leaving it out would go unnoticed and would shift the positions of the fields after it: `Fields<Disposable> can't list field 'files' of type [Disposable], since it holds a Disposable inside it`. Keep each in a field of its own, or write `fields()` yourself.
+- A type's own `fn fields()` replaces the generated one, as a hand-written `hash()` does. Enums list no fields.
+- A type has one `fields()`, so it can't get two `Fields<...>` with different element types; give both kinds of field one interface to implement.
+- Structs are shared references, so the list holds the field values themselves. Two instances of the same struct list their fields at the same positions, which lets a framework pair the old and new values of each field.
 
 ## Properties: getters and setters
 

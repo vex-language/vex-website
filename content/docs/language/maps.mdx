@@ -163,6 +163,8 @@ fn main() {
     println(ages)
     println(ages.remove("bob"), ages.remove("bob"))
     println(ages)
+    ages.clear()
+    println(ages, ages.isEmpty)
 }
 ```
 
@@ -170,11 +172,13 @@ fn main() {
 ["ann": 32, "bob": 25, "cat": 40]
 25 nil
 ["ann": 32, "cat": 40]
+[:] true
 ```
 
 - `m[key] = value` adds the entry, or replaces the value if the key exists. A replaced entry keeps its place in the order.
 - `m.remove(key)` removes the entry and returns its value, or `nil` if the key wasn't there.
 - Removing a key and adding it again puts it at the end.
+- `m.clear()` removes every entry.
 
 ### Updating a value
 
@@ -279,7 +283,7 @@ pear 0
 | `m.mapValues { v in ... }` | A new map with the same keys, in the same order, and what the function returns as values. The function can't return an optional |
 | `m.entries` | The entries as a list of `({K key, V value})` records, in order |
 
-- `getOrPut` and `update` change the map, so they can't be used on a [constant](/docs/language/constants) map. `filter`, `mapValues` and `entries` leave it as it is.
+- `getOrPut`, `update`, `remove` and `clear` change the map, so they can't be used on a [constant](/docs/language/constants) map. `filter`, `mapValues` and `entries` leave it as it is.
 - `filter` and `mapValues` visit the entries there were at the start, as a `for` loop does.
 - `update` never adds a key. To count with it, add the key when the result is `nil`: `if m.update(k, fn(n) => n + 1) == nil { m[k] = 1 }`. In an `if` condition the function goes in the parentheses, since a `{` there starts the body.
 
@@ -293,6 +297,7 @@ pear 0
 | `m.values` | `[V]` | A new list of the values, in order. A property. |
 | `m.contains(key)` | `bool` | Whether the key is present. |
 | `m.remove(key)` | `V?` | Removes the entry; returns its value or `nil`. |
+| `m.clear()` | | Removes every entry. |
 | `m.copy()` | `[K: V]` | A new map with the same entries. |
 | `m.entries` | `[({K key, V value})]` | A new list of the entries, in order. A property. |
 | `m.getOrPut(key) { ... }`, `m.update(key) { ... }` | `V`, `V?` | Read and change one entry; see [Helpers](#helpers). |

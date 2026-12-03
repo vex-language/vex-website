@@ -246,9 +246,46 @@ true false true
 true
 ```
 
-- `===` works on structs, lists, maps, sets, `Bytes`, interface values, C handles and enums whose cases carry values. Any struct can use it, whether or not it has `==`.
-- Ints, strings, functions and other values have no identity: `n === 1` gives `'===' compares references, but an int is a value`, with the hint `use == to compare values`.
+- `===` works on structs, lists, maps, sets, `Bytes`, interface values, C handles, enums whose cases carry values, and functions. Any struct can use it, whether or not it has `==`.
+- Ints, strings and other values have no identity: `n === 1` gives `'===' compares references, but an int is a value`, with the hint `use == to compare values`.
 - `===` has the same precedence as `==`, and doesn't chain either.
+
+`===` also takes functions and optionals, as Swift's does:
+
+```vex title="identity_more.vx"
+struct Node {
+    name: string
+}
+
+fn hello() {
+    println("hello")
+}
+
+fn main() {
+    let f = hello
+    let g = f
+    println(f === g, hello === hello)
+
+    var n = 0
+    let a = fn() { n += 1 }
+    let b = fn() { n += 1 }
+    println(a === b, a === a)
+
+    let old: Node? = Node(name: "x")
+    let new = Node(name: "x")
+    let none: Node? = nil
+    println(old === new, old === old, none === nil, old === nil)
+}
+```
+
+```text title="Output"
+true true
+false true
+false true true false
+```
+
+- Function values are identical when they are copies of one value: `let g = f` gives `f === g`. Two closures made separately are different, even from the same code, since each has its own captured variables. Closures that capture nothing and tear-offs of the same function are one value wherever they are made.
+- On optionals of these types, two `nil`s are identical and `nil` is never identical to an object, so `old === new` with `old: Node?` and `new: Node` tells whether `old` holds that same node, and `child === nil` whether there is none. Optionals of values, such as `int?`, have no identity.
 
 ### Comparisons don't chain
 

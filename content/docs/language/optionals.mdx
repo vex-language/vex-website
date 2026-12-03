@@ -708,6 +708,8 @@ fn main() {
 [0, 8, 9]
 ```
 
+Optionals of hashable types are hashable, so they can be map keys and set items: `[int?: string]` holds a `nil` key apart from every value, and a `Hashable` struct can have a `width: float?` field. `hash(x)` takes them too.
+
 `?x` inside a list or map literal adds an optional value only when it isn't `nil`, as in Dart: `[primary, ?secondary]` is a `[string]` without the `nil`. See [Null-aware elements](/docs/language/lists#null-aware-elements) and [Null-aware entries](/docs/language/maps#null-aware-entries).
 
 ## Rules and edge cases

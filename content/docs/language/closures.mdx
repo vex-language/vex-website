@@ -393,7 +393,7 @@ fn main() {
 23
 ```
 
-A call with only a trailing block can leave out the `()`: `Column { ... }`, `xs.map { ... }`.
+A call with only a trailing block can leave out the `()`: `Column { ... }`, `xs.map { ... }`, and with type arguments `Keyed<int, string> { id in "x" }` or `Keyed<int, string>.of { ... }`.
 
 ### Blocks with parameters
 
@@ -437,8 +437,45 @@ fn main() {
 - `{ x in ... }` names one parameter and `{ a, b in ... }` several. The block must name exactly as many as the function takes: `expected a function with 2 parameters, found one with 1`.
 - When the function takes one parameter, the block can leave it unnamed and call it `it`. With two or more, it must name them: `this block takes 2 parameters, so it must name them`, with the hint `name them: { a, b in ... }`. A block for a function without parameters has no `it`: `unknown name 'it'`.
 - When the function returns a value, the block's last expression is that value, as `first.upper()` above. `return` works too, and leaves the block, not the function around it.
+- An `if` with an `else`, or a `match`, that ends the block is its value too, so `labels` above could end with `if age < 18 { "minor" } else { "adult" }`. When the function's result type isn't fixed, as with a generic `T`, it comes from the branches (see below).
 - The block's value must have the type the function returns: `expected int, found string`. A block passed to `map` must end with a value: `map needs a function that returns a value`.
 - For an `async fn` parameter, the block is an [async closure](#async-closures) and can await.
+
+### Values from `if` and `match`, and generic types
+
+A block that ends with an `if`/`else` or a `match` gives the branch's value, and a call to a generic type can carry its type arguments before the block:
+
+```vex title="block_values.vx"
+fn pick<T>(width: int, choose: fn(int) -> T) -> T => choose(width)
+
+struct Keyed<K, V> {
+    make: fn(K) -> V
+
+    static fn of(make: fn(K) -> V) -> Keyed<K, V> => Keyed(make: make)
+}
+
+fn main() {
+    let layout = pick(800) { w in if w > 600 { "wide" } else { "narrow" } }
+    let size = pick(320) { w in
+        match w {
+            0..400 => 1
+            _ => 2
+        }
+    }
+    println(layout, size)
+
+    let names = Keyed<int, string> { id in "user {id}" }
+    let codes = Keyed<int, string>.of { "#{it}" }
+    println(names.make(7), codes.make(7))
+}
+```
+
+```text title="Output"
+wide 1
+user 7 #7
+```
+
+`pick` returns a `T`, which the branches decide: `string` for `layout` and `int` for `size`.
 
 ### `it` and variables named `it`
 

@@ -56,6 +56,16 @@ A reference that names nothing is shown as code, and `vex doc` warns about it wi
 main.vx:20: warning: [Square] in the doc of total doesn't name a declaration
 ```
 
+### Deprecated declarations
+
+A declaration marked [`@deprecated("message")`](/docs/projects/modules#deprecation) shows its message above its doc comment, in the pages and in the terminal:
+
+```text
+fn draw() -> string
+
+    Deprecated: use render() instead
+```
+
 ## Writing the pages
 
 ```sh

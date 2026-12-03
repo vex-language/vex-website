@@ -447,6 +447,8 @@ To share one list, declare it as `let squares: [Shape] = [...]`, or make the fun
 - Call the interface's methods and read or assign its properties.
 - Print it: it prints as the value inside.
 - Pass it on as any interface it extends.
+- Read its `runtimeType`, the [`Type`](/docs/language/types#dynamic-types) of the value inside, which compares, hashes and prints its name.
+- Compare it with `===`, which tells whether two values are the same object.
 
 Members that aren't part of the interface aren't reachable through it. To get the concrete type back, test the value with `is` or `as?` (see [Type tests](/docs/language/types#type-tests)) or match it with a type pattern (see [Patterns](/docs/language/patterns)). Often a method on the interface, or an [enum](/docs/language/enums), is the simpler design.
 
@@ -580,6 +582,84 @@ I am square
 ```
 
 An interface can't extend itself, and a name listed twice is an error.
+
+### Defaults for inherited members
+
+An interface can give a default for a member an interface it extends requires, as Swift protocol extensions and Kotlin interfaces do. A type that implements it gets that default unless it writes its own, and calls through either interface reach the same method:
+
+```vex title="leaf.vx"
+interface View {
+    fn body() -> View
+    fn describe() -> string
+}
+
+interface Leaf: View {
+    fn body() -> View => self
+}
+
+struct Text: Leaf {
+    content: string
+    fn describe() -> string => "Text({content})"
+}
+
+struct Padding: View {
+    child: View
+    fn body() -> View => child
+    fn describe() -> string => "Padding"
+}
+
+fn main() {
+    let views: [View] = [Text(content: "hi"), Padding(child: Text(content: "inner"))]
+    for v in views {
+        println(v.describe(), "->", v.body().describe())
+    }
+}
+```
+
+```text title="Output"
+Text(hi) -> Text(hi)
+Padding -> Text(inner)
+```
+
+`Text` gets `body()` from `Leaf`, while `Padding`, which implements `View` directly, writes its own.
+
+- The default's signature must match the requirement. Static, generic and `Self` requirements can't get one, as in their own interface.
+- The most specific default wins: one from `Leaf` replaces one from `View`. A type that gets defaults from two interfaces where neither extends the other must write its own.
+
+### Equatable and Hashable as super-interfaces
+
+An interface can list `Equatable` or `Hashable` among those it extends. Each type that implements it gets `==`, and hashing for `Hashable`, as if it listed them itself, and a type parameter it constrains can be compared or used as a map key:
+
+```vex title="keys.vx"
+interface Key: Hashable {
+    fn label() -> string
+}
+
+struct Tag: Key {
+    name: string
+    fn label() -> string => "#{name}"
+}
+
+fn tally<K: Key>(keys: [K]) -> [K: int] {
+    var counts: [K: int] = [:]
+    for k in keys {
+        counts[k] = (counts[k] ?? 0) + 1
+    }
+    return counts
+}
+
+fn main() {
+    let tags = [Tag(name: "vex"), Tag(name: "c"), Tag(name: "vex")]
+    let counts = tally(tags)
+    println(counts[Tag(name: "vex")] ?? 0, Tag(name: "c") == tags[1])
+}
+```
+
+```text title="Output"
+2 true
+```
+
+Values of the interface itself still can't be compared with `==`, since two of them may hold different types. Compare them through `Self` in an [extension](/docs/language/extensions#self-in-added-methods).
 
 ## Enums implementing interfaces
 
@@ -1024,8 +1104,8 @@ round, radius 2.0 square 3.0
 - A type implements an interface only by listing it after `:`, in the type's own declaration.
 - Every required member must exist with exactly the declared type. A field can meet a `get` or `set` requirement. A method that doesn't throw can meet a requirement that throws.
 - Methods that implement an interface can't be `async`, and are `static` exactly when the requirement is.
-- Defaults call the implementing type's versions of other members. Two defaults with the same name must be resolved by the type.
-- An interface value exposes only the interface's members, prints as the value inside, and can't be compared with `==`. `is`, `as?` and type patterns get the concrete type back.
+- Defaults call the implementing type's versions of other members. An interface can give defaults for members of the interfaces it extends; the most specific wins, and two unrelated defaults with the same name must be resolved by the type.
+- An interface value exposes only the interface's members, prints as the value inside, and can't be compared with `==`, even when the interface extends `Equatable`. `is`, `as?` and type patterns get the concrete type back, and `runtimeType` gives it as a [`Type`](/docs/language/types#dynamic-types).
 - A `match` on an interface value needs a `_` arm, unless the interface is [sealed](#sealed-interfaces) and every type has an arm.
 - A list literal of mixed types needs a written interface type. An existing `[Square]` passed as a `[Shape]` is copied.
 - Interface values can't be sent to [isolates](/docs/concurrency/isolates).
