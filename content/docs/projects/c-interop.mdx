@@ -61,6 +61,8 @@ The compiler writes the C declaration from the Vex signature, and calls the C fu
 | an `extern type`, such as `Db` | `void *` | any C pointer; see [Releasing C resources](#releasing-c-resources) |
 | `Db?` | `void *` | `nil` is `NULL` |
 | `Pointer<int32>`, `Pointer<Db>` and the like | `int32_t *`, `void **` | `Pointer<int32>?` may be `NULL`; see [C memory](#c-memory-pointert) |
+| `Pointer<Pointer<uint8>>` and the like | `char **` and other pointers to pointers | elements read and write as `Pointer<uint8>?`; see [Arrays of strings and out-parameters](#arrays-of-strings-and-out-parameters) |
+| `[string]`, as a parameter | `const char **` | the strings, NUL-terminated, followed by `NULL`, valid during the call |
 | `Bytes`, `Bytes?` | two parameters: `uint8_t *` and `int64_t` | the bytes themselves and their count, without a copy; see [Bytes](#bytes) |
 | an `extern struct` or `extern union`, such as `Point` | the C struct or union, by value | see [C structs](#c-structs) |
 | an `extern enum`, such as `Mode` | its raw value, `int32_t` unless it names another C integer | see [C enums](#c-enums) |
@@ -328,7 +330,7 @@ Point(x: 0, y: 0)
 - Every field starts at zero, `false`, `nil` or a zeroed struct when it is left out, as C zeroes a struct, except a field of an extern type or pointer that can't be `nil`. A field can also have a default, such as `mode: Mode = .read`.
 - Values cross into C by copy, as C passes structs: changes C makes come back only in the struct it returns, so `r` above is unchanged. In Vex code an extern struct is a struct like any other, shared rather than copied, with methods, `copy`, printing and its place in lists and optionals.
 - Extern structs compare their fields with `==`. Listing `Hashable` makes them map keys.
-- `export fn` can take and return extern structs too. Callbacks can't yet, and `Point?` can't cross into C, since a C struct has no `nil`.
+- `export fn` and [callbacks](#callbacks) can take and return extern structs too. `Point?` can't cross into C, since a C struct has no `nil`.
 - A field type C can't hold is refused: `string can't be a field of extern struct P`, with the list of field types that work.
 
 ## C enums, unions and bitfields
@@ -461,7 +463,7 @@ println(MAX_ITEMS, version)        // 64 1.2
 
 ## C memory: Pointer\<T\>
 
-`Pointer<T>` points at memory C owns, such as a buffer a C library returns, holding numbers of one C type. `T` is a sized number such as `int32` or `uint8`, or `int` or `float`. Elements read and write as `int` or `float`, converting as a C cast does:
+`Pointer<T>` points at memory C owns, such as a buffer a C library returns, holding numbers of one C type. `T` is a sized number such as `int32` or `uint8`, or `int` or `float`. Elements read and write as `int` or `float`, converting as a C cast does. `T` can also be an extern type, for out-parameters such as `sqlite3 **`, or another pointer type, for C's `char **` (see [Arrays of strings and out-parameters](#arrays-of-strings-and-out-parameters)):
 
 ```vex title="pointer.vx"
 fn main() {
@@ -531,7 +533,7 @@ fn main() {
 
 - Pointers are unsafe: Vex can't tell how far C memory reaches or how long it lives, so an index past the end or a pointer used after its memory is freed does what it does in C. Keep them inside small wrappers that know the sizes.
 - Pointers can be compared with `==`, kept in fields (of extern structs too), lists and optionals, passed through `...` and to callbacks. They can't be sent to other isolates.
-- Only numbers can be elements: `a Pointer can't hold string`, with the hint `write the C type of its elements, e.g. Pointer<int32>, Pointer<uint8> or Pointer<float64>`.
+- Elements are numbers, extern types or other pointers: `a Pointer can't hold string`, with the hint `write the C type of its elements, e.g. Pointer<int32>, Pointer<uint8>, Pointer<float64>, an extern type such as Pointer<Db>, or another pointer such as Pointer<Pointer<uint8>>`.
 - `Pointer<T>(...)` takes one argument, `count`: `Pointer<T>(...) takes one argument, count`.
 
 ### Bytes
@@ -581,6 +583,52 @@ println(lib_version().borrowString())   // 2.4.1, read where it is
 ```
 
 `borrowString()` makes no copy, so C must keep those bytes unchanged for as long as the string is used: use it for constant strings, such as a library's version. For a string C allocated with `malloc`, take `copyString()` and then `free()` the pointer.
+
+### Arrays of strings and out-parameters
+
+C's `char **` comes in two kinds. An array of strings, such as `argv`, is a `[string]` parameter: Vex makes a NUL-terminated `const char *` for each string and passes them in an array followed by `NULL`, valid during the call. A string C stores for the caller is read through a `Pointer<Pointer<uint8>>`, C's `char **`, whose elements read and write as `Pointer<uint8>?`:
+
+```c title="native/strs.c"
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+int32_t join(const char **items, const char *sep, char **out) {
+    size_t len = 1;
+    int32_t n = 0;
+    for (; items[n]; n++) len += strlen(items[n]) + strlen(sep);
+    char *s = calloc(len, 1);
+    for (int32_t i = 0; i < n; i++) {
+        if (i) strcat(s, sep);
+        strcat(s, items[i]);
+    }
+    *out = s;
+    return n;
+}
+```
+
+```vex title="main.vx"
+// C: int32_t join(const char **items, const char *sep, char **out);
+extern fn join(items: [string], sep: string, out: Pointer<Pointer<uint8>>) -> int32
+
+fn main() {
+    let joined = Pointer<Pointer<uint8>>(count: 1) // C's char *, for the out-parameter
+    let n = join(["a", "b", "c"], "+", joined)     // [string] goes as a NULL-terminated array
+    if let p = joined[0] {
+        println(n, p.copyString())
+        p.free()
+    }
+    joined.free()
+}
+```
+
+```text title="Output"
+3 a+b+c
+```
+
+- The array ends with `NULL`, so C functions that read until `NULL`, as `execv` does, and those that take a count beside it both work: pass `items.len` for the count. Each string is passed as a `string` parameter is, without a copy when it can be. C must not change the strings or keep the array after the call returns.
+- `[string]` works only as a parameter of an `extern fn`. A callback can't take one, and C can't return one.
+- [`vex bind c`](#generating-declarations-vex-bind-c) writes wrappers for both kinds, so the count and the out-parameter are handled for you.
 
 ## Generating declarations: vex bind c
 
@@ -651,7 +699,8 @@ pub extern fn geom_logf(fmt: string, ...) -> int32
 | Flag | Effect |
 |---|---|
 | `--prefix p` | Bind only the C names starting with `p`. Repeat it, or separate prefixes with commas. Without it, everything the header itself declares is bound, but not what the headers it includes declare |
-| `--release t=fn` | The C function that frees extern type `t`, such as `--release sqlite3=sqlite3_close_v2`; repeat it for more types. The type is written with [`release`](#releasing-c-resources) |
+| `--release t=fn` | The C function that frees extern type `t`, such as `--release sqlite3=sqlite3_close_v2`; repeat it for more types. The type is written with [`release`](#releasing-c-resources). `--release char=fn` names the function that frees the strings C hands over through `char **` out-parameters, such as `sqlite3_free` |
+| `--async name` | Bind the callbacks of C function `name`, or only its parameter `name.param`, as [`async fn`](#callbacks-from-other-threads), for C that calls them from its own threads; a header can't say which those are. Repeat it, or separate names with commas |
 | `-o file` | Write the declarations to `file` instead of printing them; it then says how many were written and how many C names weren't bound |
 | `-I dir`, `-D name[=value]` | C compiler flags for reading the header, such as its include folders and the macros it expects |
 
@@ -670,12 +719,77 @@ The C compiler must be clang: `CC`, or the clang of the Vex SDK. A header the C 
 | Other `char *` and `void *` | `Pointer<uint8>` |
 | `T *` of a C number | `Pointer<T>` |
 | `T **` of an extern type `T` | `Pointer<T>`, for [out-parameters](#releasing-c-resources) |
-| A function pointer followed by its `void *` context | A `fn(...)` [callback](#callbacks) |
+| Other pointers to pointers, such as `void **` and `char ***` | `Pointer<Pointer<uint8>>` and so on |
+| A `char **` or `const char **` parameter that is an array: declared `char *const *`, beside a count such as `argc` or `n`, or named like a list (`argv`, `names`, `azParam`) | `[string]`; a wrapper passes the count beside it for you |
+| Any other `char **` or `const char **` parameter | A string out-parameter: a wrapper returns it as `string?`, beside the C result, in a record such as `(int, {string? errmsg})` |
+| A function pointer followed by its `void *` context | A `fn(...)` [callback](#callbacks), or `async fn(...)` with `--async`; a `const void *` or `const uint8_t *` followed by a `size_t` in one is `Bytes` |
 
 - Functions, constants and fields keep their C names. Types are named in UpperCamelCase, with `as "c_name"` when the C name differs: `geom_shape` becomes `GeomShape as "geom_shape"`.
 - A pointer result that can be `NULL` is optional, such as `GeomShape?`.
 - Every declaration is `pub`, so a module can hold the generated file and other modules can use it, or wrap it as in [Wrapping C in a module](#wrapping-c-in-a-module).
 - What can't be bound is listed in a comment at the end, one line per name with the reason, such as a pointer to an extern struct (`geom_bounds` above) or a `long double`. Declare those by hand or wrap them in C.
+
+### Wrappers for strings
+
+For a function with `char **` parameters, bind writes a plain `pub fn` with the C function's name around a private `extern fn` named with `c_` in front. Given this header:
+
+```c title="native/strs.h"
+#include <stdint.h>
+
+typedef struct strs_point { double x; double y; } strs_point;
+
+int64_t strs_count(int32_t argc, const char **argv);
+int32_t strs_describe(int32_t code, char **out);
+void strs_free(void *p);
+int32_t strs_retry(int32_t (*cb)(void *ctx, int32_t tries), void *ctx);
+strs_point strs_move(strs_point (*cb)(void *ctx, strs_point p), void *ctx);
+void strs_watch(void (*on_event)(void *ctx, int32_t code), void *ctx);
+```
+
+`vex bind c native/strs.h --prefix strs_ --release char=strs_free --async strs_watch` prints:
+
+```vex
+// Generated by `vex bind c native/strs.h --prefix strs_ --release char=strs_free --async strs_watch`; do not edit.
+// vex-bind: 3727184997e3899e native/strs.h
+
+pub extern struct StrsPoint {
+    pub x: float
+    pub y: float
+}
+
+extern fn c_strs_count(argc: int32, argv: [string]) -> int as "strs_count"
+pub fn strs_count(argv: [string]) -> int {
+    return c_strs_count(argv.len, argv)
+}
+
+extern fn c_strs_describe(code: int32, out: Pointer<Pointer<uint8>>) -> int32 as "strs_describe"
+pub fn strs_describe(code: int) -> (int, {string? out}) {
+    let out = Pointer<Pointer<uint8>>(count: 1)
+    defer { out.free() }
+    let r = c_strs_describe(code, out)
+    return (r, out: take_strs_free(out[0]))
+}
+
+pub extern fn strs_free(p: Pointer<uint8>)
+pub extern fn strs_retry(cb: fn(int32) -> int32) -> int32
+pub extern fn strs_move(cb: fn(StrsPoint) -> StrsPoint) -> StrsPoint
+pub extern fn strs_watch(on_event: async fn(int32))
+
+extern fn release_strs_free(p: Pointer<uint8>) as "strs_free"
+
+/// Returns a copy of the C string [p], which it frees with `strs_free`.
+fn take_strs_free(p: Pointer<uint8>?) -> string? {
+    guard let s = p else { return nil }
+    defer { release_strs_free(s) }
+    return s.copyString()
+}
+```
+
+- `strs_count(["a", "b"])` takes the list alone; the wrapper passes its length as `argc`.
+- `let (code, :out) = strs_describe(7)` gives the C result and the string C stored, or `nil` when it stored `NULL`. The string is copied, then freed with the `--release char=` function; without one it is only copied. `const char **` out-parameters point at memory C keeps, so they are only copied.
+- A wrapper is a plain function, so sized numbers in it are `int` and `float`. A function whose name says it frees, such as `sqlite3_free_table`, takes its `char **` as a `Pointer<Pointer<uint8>>` instead, and a variadic function can't be wrapped, so one with string out-parameters is left out.
+- Callbacks keep their sized numbers, `fn(int32) -> int32`, and can take and return extern structs. `--async strs_watch` made its callback an `async fn`, since only you know that C calls it from another thread.
+- Bind guesses from the header which `char **` is an array. When it guesses wrong, declare the function by hand.
 
 ### Binding on build
 
@@ -711,9 +825,10 @@ true false
 [0, 1, 2]
 ```
 
-- Each entry takes `header`, a `.h` file in the project or a name the C compiler finds, such as `"sqlite3.h"`; `prefix`, a list of strings or one string with commas, as on the command line; `out`, a `.vx` file inside the project, which joins the module of its folder; and `release`, a table of types and their release functions, such as `release = { geom_shape = "geom_free" }`.
+- Each entry takes `header`, a `.h` file in the project or a name the C compiler finds, such as `"sqlite3.h"`; `prefix`, a list of strings or one string with commas, as on the command line; `out`, a `.vx` file inside the project, which joins the module of its folder; `release`, a table of types and their release functions, such as `release = { geom_shape = "geom_free" }`, where `char` names the function for strings, as `--release char=` does; and `async`, a list of the callbacks `--async` would name, such as `async = ["net_watch", "net_fetch.onDone"]`.
 - The header is also included for the values of [extern constants](#c-constants), so it needn't be listed in `headers` too.
 - The generated file starts with `// Generated by ...; do not edit.` and a hash of the entry's options and of the project headers it read, which is how a build tells that it is out of date. Commit it: a build whose hash matches doesn't run clang, so builds elsewhere, even with gcc, use the committed file. A header outside the project, such as the system's `sqlite3.h`, isn't in the hash, so run `vex bind c` again after upgrading the library.
+- A package's `bind` entries are updated the same way before each build of a program that uses it: in its folder for a path package, and in the build cache for a package from git, which is read-only, in place of a file the package lacks or has out of date.
 - Don't edit the generated file. Declarations bind gets wrong go in a file of your own, where `as` can declare the same C function again under another Vex name.
 
 The [C interop guide](/docs/projects/c-guide) walks through binding a real library, SQLite, with a `bind` entry and release functions.
@@ -949,11 +1064,53 @@ A `fn(...)` parameter of an `extern fn` passes a Vex closure to C. In C it becom
 | `extern fn stack_each(s: Stack, f: fn(int))` | `void stack_each(void *s, void (*cb)(void *ctx, int64_t x), void *ctx)` |
 | `extern fn on_event(source: Source, handler: fn(int, string))` | `void on_event(void *source, void (*cb)(void *ctx, int64_t, const char *), void *ctx)` |
 | `extern fn store(f: fn(int) -> int)` | `void store(int64_t (*cb)(void *ctx, int64_t), void *ctx)` |
+| `extern fn retry(cb: fn(int32) -> int32) -> int32` | `int32_t retry(int32_t (*cb)(void *ctx, int32_t tries), void *ctx)` |
+| `extern fn move_all(cb: fn(Point) -> Point) -> Point` | `point move_all(point (*cb)(void *ctx, point p), void *ctx)` |
 
 C calls the function pointer with the context as its first argument. The closure runs with everything it captured, and can change captured `var`s, as `total += x` does above.
 
-- Callback parameters may be `int`, `float`, `bool`, `string`, `string?`, extern types, extern structs and enums, pointers and `Bytes`, using the C types from the table above. `Bytes` and `Bytes?` arrive as a pointer and a count and are copied, so the callback may keep them. Sized numbers can't be used inside a `fn(...)` type: a C callback that passes an `int` needs a line of glue that widens it.
-- The result may be `int`, `float`, `bool`, an extern type, struct or enum, or a pointer. A callback can't return a string.
+- Callback parameters may be `int`, `float`, `bool`, `string`, `string?`, sized numbers such as `int32`, extern types, extern structs and enums, pointers and `Bytes`, using the C types from the table above. `Bytes` and `Bytes?` arrive as a pointer and a count and are copied, so the callback may keep them.
+- The result may be `int`, `float`, `bool`, a sized number, an extern type, struct or enum, or a pointer. A callback can't return a string.
+- Sized numbers convert as in `extern fn` signatures, so the closure takes and returns `int` and `float`: a `fn(int32) -> int32` parameter takes `fn(tries: int) -> int`, and C's `int` callbacks need no glue.
+- Extern structs cross by value both ways, so a callback can take a C struct and give one back.
+
+```c title="native/retry.c"
+#include <stdint.h>
+
+typedef struct { double x; double y; } point;
+
+int32_t retry(int32_t (*cb)(void *ctx, int32_t tries), void *ctx) {
+    int32_t tries = 0;
+    while (cb(ctx, tries)) tries++;
+    return tries;
+}
+
+point move_all(point (*cb)(void *ctx, point p), void *ctx) {
+    point p = {1, 2};
+    return cb(ctx, p);
+}
+```
+
+```vex title="main.vx"
+extern fn retry(cb: fn(int32) -> int32) -> int32
+extern fn move_all(cb: fn(Point) -> Point) -> Point
+
+extern struct Point {
+    x: float
+    y: float
+}
+
+fn main() {
+    println(retry(fn(tries: int) -> int { return if tries < 3 { 1 } else { 0 } }))
+    let moved = move_all(fn(p: Point) -> Point => Point(x: p.x + 10, y: p.y * 2))
+    println(moved.x, moved.y)
+}
+```
+
+```text title="Output"
+3
+11.0 4.0
+```
 - The function C calls is declared with Vex's own copy of each extern struct and with `void *` for extern types, so clang's `-fsanitize=function` reports calls to callbacks that take them: build that C code without it, or mark the calling function `__attribute__((no_sanitize("function")))`.
 - Callbacks can't throw: catch errors inside the closure.
 - This convention fits C APIs that take a context pointer along with a callback. An API without a context pointer, such as `qsort`, needs a small C wrapper.
@@ -1248,7 +1405,7 @@ The Vex garbage collector scans the stack and its own heap. It doesn't scan memo
    --> extern.vx:5:19
     |
   5 | extern fn save(u: User) -> bool
-    |                   ^^^^ C functions take int, float, bool, string, string?, sized numbers such as int32, extern types, extern structs and enums, pointers, Bytes and fn(...) callbacks
+    |                   ^^^^ C functions take int, float, bool, string, string?, sized numbers such as int32, extern types, extern structs and enums, pointers, Bytes, [string] and fn(...) callbacks
   ```
 
   The same message reads `[int] can't be returned from C`, `int? can't be passed to C` and `int? can't be returned from C` for those types.
@@ -1265,7 +1422,7 @@ The Vex garbage collector scans the stack and its own heap. It doesn't scan memo
   ```
 
 - An extern type's name can't be used for anything else: `'Db' is already declared as an extern type on line 1`. It can't be named after a sized number: `'int32' is a C number type`.
-- Callback restrictions: `a callback passed to C can't return string`, `C can't pass [int] to a callback`, `callbacks passed to C can't throw`.
+- Callback restrictions: `a callback passed to C can't return string`, `C can't pass [string] to a callback`, `callbacks passed to C can't throw`.
 - Export restrictions: `export functions can't be generic`, `export functions can't throw`, `names starting with vx_ are kept for the Vex runtime`, `'vex_poll' is already exported by the Vex runtime`.
 
 ## See also
