@@ -16,10 +16,11 @@ For the practical view, see [Packages](/docs/projects/packages) and [Modules](/d
 | `package.toml` with `[package]`, `[c]` and `[dependencies]` | Built |
 | `package:` imports | Built |
 | `vex get`, `package.lock`, content hashes, the read-only package cache, `vex clean --packages` | Built |
+| Path dependencies, `name = { path = "../ui" }` | Built |
 | Checksum log: client checks in `vex get` and a reference server | Built; no public log runs yet |
 | `vex doc` | Built |
 | `[dev-dependencies]` | Accepted and skipped |
-| C code in a package's own `[c]` section | Not built yet |
+| C code in a package's own `[c]` section | Built |
 | Package index website | Planned |
 | A mirror that stores the code of every version | Maybe later |
 
@@ -61,7 +62,25 @@ camera = { git = "https://github.com/vex-lang/packages", path = "camera", versio
 - `path` names a folder inside the repository, for repositories that hold several packages.
 - `version` is the oldest version accepted, and may be partial: `"0.3"` means 0.3.0 or newer.
 
-The lock file is TOML too, with one `[[package]]` table per package giving its `name`, `git`, `path` when set, `version`, `commit` and `hash`. It is committed with the project, so a build that works today builds identically later, and a dependency whose content changed under the same tag is rejected. Only the project's own lock file is used; the lock files of packages are ignored, as in Go and Dart.
+The lock file is TOML too, with one `[[package]]` table per package giving its `name`, `git`, `path` when set, `version`, `commit` and `hash`. A path dependency is recorded with only its `name` and its `path`, relative to the project, for readers. It is committed with the project, so a build that works today builds identically later, and a dependency whose content changed under the same tag is rejected. Only the project's own lock file is used; the lock files of packages are ignored, as in Go and Dart.
+
+### Path dependencies
+
+A `path` with no `git` is a folder on disk, relative to the `package.toml` that lists it, as in Cargo and pub, so a path package can have path dependencies of its own. With `git`, `path` stays the folder inside the repository.
+
+- **No pinning.** A path dependency has no version, tag or hash. Every build reads the folder, so edits show up without `vex get`, and a project with only path dependencies needs no lock file. `package.lock` records the path anyway, since the files themselves can't be pinned.
+- **No silent override.** One package from both a folder and git in one build is an error, rather than the folder winning as Go's `replace` lines would make it. Vex has no `replace` yet, and an error is explicit.
+- **Not inside git packages.** Vex has no publish step, since a package is a tagged repository, so the check Go and pub make at publish time happens when a package is used from git: one whose root `package.toml` lists a path dependency is an error naming it. Examples inside the repository can still use the package by path, since users never read their `package.toml`. Ignoring path dependencies of git packages, as Go ignores their `replace` lines, was the alternative, but it builds code its author never built.
+
+### C code of packages
+
+A package's `[c]` section, and the section for the target, are built into every program that imports the package, from git, the cache or a path, with paths relative to the package's folder.
+
+- **Per-package flags.** Each `.c` and `.m` source is compiled on its own with the package's flags only, into an object in the build cache named after the package and the file, keyed by a hash of the source, every header (`.h`, `.inc`) in the package's folder, the flags, the build mode, the compiler and the target. Two packages' `util.c` never meet, one package's `-D` can't reach another's C, and a later build or another project reuses the object, as Cargo's build scripts and SwiftPM's C targets keep flags per package.
+- **What reaches the program.** Built `.o` files are linked as they are, and `.a` files after the program's own sources. Only the `-I`, `-D`, `-U` and `-L` flags also reach the program's generated C, which includes the package's `headers`; `libs` and `frameworks` are linked. A package listed but never imported adds no C.
+- **Bound files.** `bind` entries of every package are checked before each build. A path package's files are written into its folder. A package from the cache is read-only and hash-checked, so a file it lacks or has out of date is generated into the build cache and read in its place. Authors should commit bound files, so most builds need neither clang's syntax tree nor the cache.
+
+Compiling every package's sources at once with all their flags, as the project's own C is built, was the alternative; it lets one package's `-D` reach another. Tracking included headers through clang's dependency files would be more exact than hashing every header in the folder, with more moving parts.
 
 ### Why these names and formats
 

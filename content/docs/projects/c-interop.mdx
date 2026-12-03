@@ -827,6 +827,8 @@ true
 
 Allowed flags are `-D`, `-U`, `-O`, `-std=`, `-W` warning flags, `-f` and `-m` options, and `-I` or `-L` folders inside the project. The full list, and every error message, is on [Modules and projects](/docs/projects/modules).
 
+A [package](/docs/projects/packages#c-code-in-a-package)'s `[c]` section works the same way in every program that imports it, whether it comes from git or from a path, with paths relative to the package. Its sources are compiled with its own flags only, once for each build mode and target, and kept in the build cache until the source, a header in the package's folder or the flags change. Its `-I`, `-D`, `-U` and `-L` flags also apply to the program's own C, which includes the package's headers, and its libraries and frameworks are linked into the program.
+
 ### C code for one system
 
 C code that only one operating system needs goes in a `[c.macos]`, `[c.linux]` or `[c.windows]` section. These take the same keys as `[c]`. When the program is built for that system, their lists are added to those of `[c]`; the sections for other systems are ignored.

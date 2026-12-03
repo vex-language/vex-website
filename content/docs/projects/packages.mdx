@@ -81,6 +81,22 @@ camera = { git = "https://github.com/vex-lang/packages", path = "camera", versio
 - `path` names a folder inside the repository, for repositories that hold several packages.
 - `version` is the oldest version accepted, and may be partial: `"0.3"` means 0.3.0 or newer. A different major version is never accepted.
 
+## Path dependencies
+
+A package being worked on next to the project is used straight from its folder, with `path` and no `git`, as in Cargo and pub:
+
+```toml title="package.toml"
+[dependencies]
+ui = { path = "../.." }          # the folder holding ui's package.toml
+```
+
+- The path is relative to the `package.toml` that lists it; absolute paths work too. `import "package:ui"` and `import "package:ui/state"` name that folder and the folders inside it, as for any package.
+- There is no git, tag, version or hash. `vex run`, `vex build`, `vex test` and `vex check` read the folder on every build, so edits to it show up at once, without `vex get`, and nothing is copied to the cache.
+- A path package can list path dependencies of its own, relative to its own `package.toml`, and git dependencies, which the project's `package.lock` holds.
+- A project whose only dependencies are path dependencies needs no `package.lock`. `vex get` still records each with a `path` line, relative to the project, in place of a version, commit and hash, since a folder can't be pinned.
+- One package can't come both from a folder and from git in one build, such as `ui` by path and a git package that uses `ui` from its repository; that is an error naming both.
+- A package used from git can't have path dependencies, since its folders exist only on its author's machine: one whose root `package.toml` lists a path dependency is an error naming that dependency. Path dependencies are for projects, for examples inside a package's repository, whose own `package.toml` users never read, and for packages developed together.
+
 ## package.lock
 
 ```toml title="package.lock"
@@ -174,10 +190,17 @@ A package is a project like any other. `vex new --lib charts` creates one to sta
 
 Inside a package, `package:` imports name the packages in its own `package.toml`, and folder imports stay within the package. A package's tests and its own `package.lock` aren't used by projects that depend on it. Bump the major version when a release can break code that uses the package.
 
+### C code in a package
+
+A package's `[c]` section, and the section for the target system, work the same way in every program that imports it, whether it comes from git or from a path, with paths relative to the package's folder (see [C interop](/docs/projects/c-interop#the-c-section)):
+
+- Each source is compiled on its own with the package's flags only, so one package's `-D` never reaches another's C. The object is kept in the build cache, keyed by the source, every `.h` and `.inc` file in the package, the flags, the build mode, the compiler and the target, so later builds and other projects reuse it.
+- The package's `-I`, `-D`, `-U` and `-L` flags also apply to the program's generated C, which includes the package's `headers`, and its `libs` and `frameworks` are linked into the program. A package that is listed but never imported adds no C.
+- `bind` entries are updated before each build: in the package's folder for a path package, and in the build cache for a package from git, whose files are read-only, in place of a bound file it lacks or has out of date. Commit the bound files, so most builds need neither clang nor the cache.
+
 ### Not yet supported
 
 - `[dev-dependencies]` is accepted and skipped.
-- The `[c]` section of a package isn't built: a package's own C code isn't compiled into the programs that use it yet. A project's own `[c]` section works as described in [C interop](/docs/projects/c-interop).
 - There is no package website yet. A searchable index that stores no code, with READMEs, versions and API docs, is planned, and so is running the public checksum log; `vex get` will keep working straight from git.
 
 For the reasoning behind these choices, see [the package system design](/docs/internals/packages).
