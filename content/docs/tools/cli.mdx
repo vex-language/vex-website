@@ -853,6 +853,8 @@ Every command will be a `vex` command. A framework built on Vex, such as the nat
 | `--sanitize=list` | `-O3 -fsanitize=list -fno-sanitize-recover=all -fno-omit-frame-pointer -g` |
 | `--debug --sanitize=list` | `-O0 -g -fsanitize=list -fno-sanitize-recover=all -fno-omit-frame-pointer` |
 
+[`os.isDebug`](/docs/stdlib/os#isdebug) is `true` in `vex run`, `vex test` and `vex build --debug`, and `false` in other builds, `--traces` and `--sanitize` included, so `if os.isDebug { ... }` code is left out of release builds.
+
 ### --traces
 
 `--traces` keeps [stack traces](/docs/tools/runtime-errors#stack-traces) in a `vex build`, so a runtime error lists the calls that led to it. The program stays fully optimized; recording each call costs some speed in programs made of many small calls. `vex run`, `vex test` and `--debug` builds always have traces, and a plain `vex build` leaves them out.
