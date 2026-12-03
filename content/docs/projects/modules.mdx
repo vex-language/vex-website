@@ -389,6 +389,56 @@ error: 'shout' comes from an extension in module text
   |                             ^^^^^ import that module to use it
 ```
 
+## Deprecation
+
+`@deprecated("message")` on the line before a declaration marks it as on its way out, with a message that names what to use instead, as Dart's `@Deprecated` and Kotlin's `@Deprecated` do:
+
+```vex title="shapes/shapes.vx"
+/// Returns the shape as text.
+pub fn render() -> string => "circle"
+
+@deprecated("use render() instead")
+pub fn draw() -> string => render()
+
+pub struct Label {
+    @deprecated("use text")
+    pub value: string = ""
+    pub text: string = ""
+}
+
+pub enum Color {
+    @deprecated("use primary")
+    blue
+    primary
+}
+```
+
+```vex title="main.vx"
+import "shapes"
+
+fn main() {
+    println(shapes.draw())
+    let c: shapes.Color = .primary
+    println(c)
+}
+```
+
+```text title="Output"
+warning: 'draw' is deprecated: use render() instead
+ --> main.vx:4:13
+  |
+4 |     println(shapes.draw())
+  |             ^^^^^^^^^^^
+
+circle
+Color.primary
+```
+
+- It goes on functions, structs, enums, interfaces, type aliases, extern types, constants, fields, methods, getters, setters, enum cases and interface requirements. On an extension it marks every member the extension adds. The message is optional: `@deprecated` alone warns without one.
+- Each use from another module is a warning at the use, in `vex build`, `vex run`, `vex check` and the editor. Uses inside the declaring module don't warn, as in Dart, so a library can keep calling its own deprecated code. A type that implements a deprecated interface requirement doesn't warn; calls through the interface do.
+- [`vex doc`](/docs/tools/doc) shows the message above the declaration's doc comment, as `Deprecated: use render() instead`.
+- `@deprecated` is the only attribute.
+
 ## Name clashes
 
 - **Within a module**, a name can be declared once across all its files. A second `fn helper()` in another file of the same folder gives `function 'helper' is already declared on line 5`.

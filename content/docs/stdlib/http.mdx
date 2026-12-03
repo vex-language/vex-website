@@ -103,7 +103,7 @@ buy milk
 |---|---|
 | `await http.get(url, headers: [:])`, `http.head`, `http.delete` | Sends one request with a new client and gives the `Response` with its whole body |
 | `await http.post(url, body: nil, bytes: nil, headers: [:])`, `http.put`, `http.patch` | The same with a body: text in `body`, or binary in `bytes` |
-| `http.Client(timeoutMs: 30000, followRedirects: true, maxRedirects: 5, headers: [:], caFile: nil, verifyCertificate: true, decompress: true)` | A client that keeps connections open between requests; `decompress: false` turns off gzip |
+| `http.Client(timeoutMs: 30000, followRedirects: true, maxRedirects: 5, headers: [:], caFile: nil, verifyCertificate: true, decompress: true, maxDecompressedBytes: nil)` | A client that keeps connections open between requests; `decompress: false` turns off gzip; `maxDecompressedBytes` limits what a gzip body may decode to |
 | `await c.send(request)`, `c.get(...)`, `c.post(...)` and the rest | Sends a request and gives the `Response` with its whole body, following redirects |
 | `await c.stream(request)` | Gives a `StreamedResponse` once the header has come, with the body still to read |
 | `c.close()`, `c.idleConnections` | Closes the idle connections; how many are open now |
@@ -182,6 +182,7 @@ pub struct Client {
     pub let caFile: string? = nil
     pub let verifyCertificate: bool = true
     pub let decompress: bool = true
+    pub let maxDecompressedBytes: int? = nil
 
     pub async fn send(request: Request) throws(HttpError) -> Response
     pub async fn stream(request: Request) throws(HttpError) -> StreamedResponse
@@ -193,7 +194,7 @@ pub struct Client {
 
 - **Connections.** A client keeps up to 4 idle connections for each scheme, host and port until `close()`, and doesn't reuse one that has been idle for more than a minute. Requests sent at once from several tasks each get a connection of their own.
 - A kept connection is checked before it is used. When the server closed it first, a GET, HEAD, PUT, DELETE or OPTIONS request is sent again on a new connection; a POST isn't, since the server might have acted on it. Responses that say `Connection: close`, HTTP/1.0 responses and bodies that end when the connection does aren't kept.
-- `headers` go with every request; a request's own fields replace them. `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) for `https`. `decompress: false` stops the client asking for gzip; see [Compression](#compression).
+- `headers` go with every request; a request's own fields replace them. `caFile` and `verifyCertificate` are passed to [`net.connectTls`](/docs/stdlib/net#tls-clients) for `https`. `decompress: false` stops the client asking for gzip, and `maxDecompressedBytes` limits what a gzip body may decode to; see [Compression](#compression).
 - `close()` closes the idle connections. Responses still being read keep theirs until they end, and later requests open new ones.
 
 ### Redirects
@@ -280,6 +281,7 @@ false 9500 -
 - A decoded response leaves `Content-Encoding` and `Content-Length` out of its headers, since they describe the bytes that came, and has `decompressed` set, on a `Response` and a `StreamedResponse` alike.
 - A request that sets its own `Accept-Encoding` or a `Range`, a HEAD request, and every request of a client made with `decompress: false` ask for nothing added, and get the body as the server sent it.
 - A gzip body that is damaged or stops early throws `decompression(error:)` with the [`CompressError`](/docs/stdlib/compress#errors), or, for a stream, ends `body` with it in `error`.
+- A gzip body has no size limit by default, as in Go and Dart. A client made with `maxDecompressedBytes:` throws `decompression(error: .tooLarge(limit:))` once a body would decode to more, or ends a stream with it in `error`, so a small response can't inflate past the limit: `http.Client(maxDecompressedBytes: 10_000_000)`. See [Size limits](/docs/stdlib/compress#size-limits).
 - Only gzip is asked for: `deflate` is ambiguous in practice, and Brotli and Zstandard would add a codec to every program that sends a request.
 
 ## Streaming downloads
@@ -395,7 +397,7 @@ pub enum HttpError {
 | `timeout` | The response didn't come within `timeoutMs` |
 | `protocol(reason:)` | The server's response breaks HTTP/1.1 |
 | `tooManyRedirects(url:, limit:)` | The server redirected more than `maxRedirects` times |
-| `decompression(error:)` | A gzip body can't be decoded, with the [`CompressError`](/docs/stdlib/compress#errors) behind it |
+| `decompression(error:)` | A gzip body can't be decoded, or decodes to more than `maxDecompressedBytes`, with the [`CompressError`](/docs/stdlib/compress#errors) behind it |
 
 A status such as 404 or 500 isn't an error: check `status` or `isSuccess`.
 

@@ -1,6 +1,6 @@
 ---
 title: vex:os
-description: API reference for vex:os, which reads command-line arguments and environment variables, finds the working folder, exits, runs shell commands, writes to standard output and error, and names the system the program is built for.
+description: API reference for vex:os, which reads command-line arguments and environment variables, finds the working folder, exits, runs shell commands, writes to standard output and error, names the system the program is built for, and tells debug builds from release builds.
 ---
 
 `vex:os` gives a program access to its surroundings: the arguments it was started with, environment variables, the folder it runs in, its exit status, other programs it can start through the shell, its standard output and error streams, and the system it is built for.
@@ -44,6 +44,7 @@ Hi, Ann
 | | [`stderr`](#stdout-and-stderr) | Standard error, an `os.Writer` |
 | System | [`target`](#target) | The operating system the program is built for, an `os.Target` |
 | | [`arch`](#arch) | The processor architecture the program is built for, an `os.Arch` |
+| | [`isDebug`](#isdebug) | Whether this is a development build, a `bool` |
 
 Functions marked "throws" need `try`, `try?` or `try ... catch`. They throw a plain `Error` whose message names what failed and the reason the system gave.
 
@@ -326,7 +327,7 @@ With standard error sent to a file, only the regular output reaches the terminal
 
 ## System
 
-`target` and `arch` are constants, not functions: write `os.target` without `()`. Their values are known when the program is compiled, so an `if` or `match` that tests them compiles only the branch for that system. See [Platform conditionals](#platform-conditionals).
+`target`, `arch` and `isDebug` are constants, not functions: write `os.target` without `()`. Their values are known when the program is compiled, so an `if` or `match` that tests them compiles only the branch for that system. See [Platform conditionals](#platform-conditionals).
 
 ### target
 
@@ -386,6 +387,41 @@ On Linux on an Intel or AMD processor, it prints `Target.linux Arch.x64` and `bu
 
 `os.Target` and `os.Arch` are ordinary enums whose cases carry no values. They compare with `==`, work in `match`, and can be stored: `let t: os.Target = os.target`. Comparing them with anything else is a compile error, such as `can't compare os.Target with string` for `os.target == "macos"`.
 
+### isDebug
+
+```vex
+pub const isDebug: bool
+```
+
+Whether the program is a development build, as Dart's `kDebugMode`.
+
+- **Value:** `true` in `vex run`, `vex test` and `vex build --debug`; `false` in other builds, `--traces` and `--sanitize` included.
+- **Errors:** None.
+
+Code for development, such as extra checks and logging, goes in `if os.isDebug { ... }`, `if os.isDebug && verbose { ... }` or `guard !os.isDebug else { ... }`. Like the other constants it is decided when the program is compiled, so a release build carries none of that code, though it is still type-checked (see [Platform conditionals](#platform-conditionals)):
+
+```vex title="debug.vx"
+import "vex:os"
+
+fn main() {
+    let items = [3, 1, 2].sorted()
+    if os.isDebug {
+        println("debug build: checking {items.len} items")
+        for i in 1..items.len {
+            if items[i - 1] > items[i] { println("not sorted at {i}") }
+        }
+    }
+    println(items)
+}
+```
+
+```text title="Output"
+debug build: checking 3 items
+[1, 2, 3]
+```
+
+That is `vex run debug.vx`. A program built with plain `vex build debug.vx` prints only `[1, 2, 3]`.
+
 ### Platform conditionals
 
 An `if` whose condition is made only of constants, such as `os.target == .windows`, is decided when the program is compiled. Only the branch taken generates C code. The same goes for a `match` on `os.target` or `os.arch`, and for `&&`, `||` and `!` of such tests:
@@ -421,7 +457,7 @@ not Windows
 /
 ```
 
-`GetTickCount64` exists only in the Windows C library. The program still builds on macOS and Linux, because the branch that calls it generates no code there and nothing refers to the missing function. `if verbose { ... }` generates nothing at all.
+`GetTickCount64` exists only in the Windows C library. The program still builds on macOS and Linux, because the branch that calls it generates no code there and nothing refers to the missing function. `if verbose { ... }` generates nothing at all, and neither does `if os.isDebug { ... }` in a release build.
 
 - Every branch is still type-checked, so a mistake in code for another system shows up on yours:
 

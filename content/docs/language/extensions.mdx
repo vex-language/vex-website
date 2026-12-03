@@ -489,6 +489,91 @@ error: 'big' is already added to every Shape by an extension
 
 A generic interface is extended without type arguments, `extension Store { ... }`, and the methods use the interface's own type parameters; they may also have their own. Writing `extension Store<int> { ... }` gives `an extension of a generic interface names it without type arguments`. Methods added to an interface can be torn off as function values, like other methods.
 
+### Generic added methods
+
+A method an interface extension adds can have its own type parameters and constraints, like a generic function, as Swift's protocol extensions allow. The type arguments are worked out at each call, on an interface value, a type that implements the interface, or a type parameter, and each set of them gets its own copy. Used as a value, the method takes its type arguments from the expected function type:
+
+```vex title="on_change.vx"
+interface View {
+    fn name() -> string
+}
+
+extension View {
+    fn onChange<T: Equatable>(of: T, action: fn(T)) -> View {
+        action(of)
+        return self
+    }
+}
+
+struct Text: View {
+    content: string
+    fn name() -> string => "Text({content})"
+}
+
+fn main() {
+    let count = 3
+    let v = Text(content: "hi").onChange(of: count) { println("now {it}") }
+    println(v.name())
+    let label: View = Text(content: "tag")
+    let tagged = label.onChange(of: "x") { println("label {it}") }
+    let f: fn(int, fn(int)) -> View = label.onChange
+    let viaValue = f(7) { println("through a value: {it}") }
+    println(tagged.name(), viaValue.name())
+}
+```
+
+```text title="Output"
+now 3
+Text(hi)
+label x
+through a value: 7
+Text(tag) Text(tag)
+```
+
+### Self in added methods
+
+An added method's body can use `Self` for the type of the value it is called on, as in Swift. Each implementing type gets its own copy of the method, where `Self` is that type, so `other as? Self` and `o == self` use that type's own type test and `==`. A call on an interface value runs the copy for the value's type:
+
+```vex title="same.vx"
+interface View {
+    fn name() -> string
+}
+
+interface Pure: View, Equatable {}
+
+extension Pure {
+    fn same(other: View) -> bool => if let o = other as? Self { o == self } else { false }
+}
+
+struct Text: Pure {
+    content: string
+    fn name() -> string => "Text"
+}
+
+struct Image: Pure {
+    path: string
+    fn name() -> string => "Image"
+}
+
+fn main() {
+    let old: View = Text(content: "a")
+    let views: [Pure] = [Text(content: "a"), Text(content: "b"), Image(path: "a.png")]
+    for v in views {
+        println(v.name(), v.same(old))
+    }
+}
+```
+
+```text title="Output"
+Text true
+Text false
+Image false
+```
+
+- `Self` can't appear in the method's signature, so the method stays callable on interface values.
+- A method that uses `Self` can't be generic or `async`.
+- `Pure` lists `Equatable` as one of the interfaces it extends, so every type that implements it gets `==` (see [Equatable and Hashable as super-interfaces](/docs/language/interfaces#equatable-and-hashable-as-super-interfaces)).
+
 ### Interface extensions across modules
 
 The [module rules](#extensions-and-modules) apply as for other extensions: in other modules, an added method needs `pub` (or the whole extension `pub extension`), and the file using it must import the extension's module. The interface itself needs `pub` to be implemented elsewhere:

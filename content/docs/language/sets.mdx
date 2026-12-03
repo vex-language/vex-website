@@ -44,6 +44,8 @@ fn main() {
     println(visitors.remove("bob"), visitors.remove("zoe"))
     visitors.insert("bob")
     println(visitors)
+    visitors.clear()
+    println(visitors.len)
 }
 ```
 
@@ -54,9 +56,10 @@ welcome, cat
 ["ann", "bob", "cat"] 3
 true false
 ["ann", "cat", "bob"]
+0
 ```
 
-Removing an item and inserting it again moves it to the end, as `bob` shows.
+Removing an item and inserting it again moves it to the end, as `bob` shows. `clear()` removes every item.
 
 ## Combining sets
 
@@ -94,6 +97,7 @@ true false
 | `s.contains(x)` | `bool` | Whether `x` is in the set. |
 | `s.insert(x)` | `bool` | Adds `x`; `false` when it was already there. |
 | `s.remove(x)` | `bool` | Removes `x`; `false` when it wasn't there. |
+| `s.clear()` | | Removes every item. |
 | `s.union(other)` | `Set<T>` | The items of both. |
 | `s.intersection(other)` | `Set<T>` | The items in both. |
 | `s.subtracting(other)` | `Set<T>` | The items of `s` that aren't in `other`. |

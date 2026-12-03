@@ -1,6 +1,6 @@
 ---
 title: Types
-description: The built-in types (int, float, bool, string, lists, maps, sets, Bytes, records, optionals, ranges, function types), number semantics, conversions and safe parsing, type inference rules, type aliases, comparing values, and type tests with is and as?.
+description: The built-in types (int, float, bool, string, lists, maps, sets, Bytes, records, optionals, ranges, function types), number semantics, conversions and safe parsing, type inference rules, type aliases, comparing values, type tests with is and as?, runtimeType and Type, and AnyHashable.
 ---
 
 Vex is statically typed: every value has a type known at compile time, and the compiler rejects a program that mixes types in ways that don't fit. You write few types yourself, because the compiler infers them from values. This page lists the built-in types, explains how numbers behave, how to convert between types, how inference works, how to name a type with `typedef`, and how to ask an interface value which type it holds.
@@ -28,6 +28,8 @@ Vex is statically typed: every value has a type known at compile time, and the c
 | Future | `Future<T>`, `Future<T, E>` | the result of an `async fn` call | [Async](/docs/concurrency/async) |
 | Channel | `Channel<T>` | `Channel<int>()` | [Isolates](/docs/concurrency/isolates) |
 | Error | `Error` | `Error("disk full")` | The built-in error type. [Errors](/docs/language/errors) |
+| Type identity | `Type` | `x.runtimeType` | Compares, hashes and prints its name. [Dynamic types](#dynamic-types) |
+| Any hashable value | `AnyHashable` | `AnyHashable(1)`, or any hashable value where one is expected | A hashable value with its type erased. [AnyHashable](#anyhashable) |
 
 There is no `char` type (a character is a one-character `string`), no separate unsigned or sized integer types for Vex code, and no `void` type: a function that returns nothing leaves out its result type. Sized C types such as `int32` and `uint8` exist only in `extern fn` and `export fn` signatures; see [C interop](/docs/projects/c-interop).
 
@@ -463,12 +465,100 @@ error: Shape has no member 'radius'
 
 ### Rules for type tests
 
-- The value tested must be an interface. An optional must be unwrapped first, and a value whose type is already known is reported (`'is' tests an interface value, but this is Circle`).
+- The value tested must be an interface or an [`AnyHashable`](#anyhashable). An optional must be unwrapped first, and a value whose type is already known is reported (`'is' tests an interface value, but this is Circle`).
 - The type must be able to hold it: a struct or enum that implements the interface, or another interface. `s is Point` when `Point` doesn't implement `Shape` gives `Point doesn't implement Shape, so a Shape value is never one`, and `s is Shape` gives `every Shape is a Shape, so this always holds`.
 - There is only `as?`. A plain `as` gives `Vex has only as?, not as`, just as there is no force unwrap.
 - `is` and `as?` bind tighter than `??` and comparisons and looser than `+`, so `(x as? T)?.field` needs the parentheses.
 - In a `match`, a struct pattern such as `Circle(:radius)` or a typed pattern such as `c: Circle` tests the type too. See [Patterns](/docs/language/patterns#type-patterns).
 - A test is one comparison: each struct and enum value carries a pointer to its type's method tables.
+- A generic struct or enum without type arguments tests for any of its instances: `view is ForEach` holds for a `ForEach<int, int>` and a `ForEach<string, User>`. Only `is` takes one, since `as?` needs a type to give and a typed pattern a type to bind, so `as? ForEach` is an error; write `as? ForEach<int, int>`. Such a test doesn't narrow the value.
+
+## Dynamic types
+
+`x.runtimeType` gives the type of the value an interface value holds, as a `Type`, as in Dart. Types compare with `==`, hash, can be map keys and print their names, so code can tell whether two values are the same struct without testing for each one:
+
+```vex title="dynamic.vx"
+interface View {}
+
+struct Text: View {
+    content: string
+}
+
+struct Button: View {
+    label: string
+}
+
+struct ForEach<T, K>: View {
+    items: [T]
+    id: fn(T) -> K
+}
+
+fn main() {
+    let a: View = Text(content: "hi")
+    let b: View = Button(label: "ok")
+    println(a.runtimeType == b.runtimeType, a.runtimeType == Text(content: "x").runtimeType)
+    println(a.runtimeType, a.runtimeType.name)
+
+    var counts: [Type: int] = [:]
+    for v in [a, b, Text(content: "again")] {
+        counts[v.runtimeType] = (counts[v.runtimeType] ?? 0) + 1
+    }
+    println(counts[a.runtimeType] ?? 0)
+
+    let f: View = ForEach(items: [1, 2], id: fn(x: int) -> int => x)
+    println(f.runtimeType, f is ForEach, a is ForEach)
+    println(3.runtimeType, "s".runtimeType)
+}
+```
+
+```text title="Output"
+false true
+Text Text
+2
+ForEach<int, int> true false
+int string
+```
+
+- Instances of a generic type are different types: `ForEach<int, int>` and `ForEach<string, int>` aren't equal.
+- `.name` is the type as written, with its type arguments, and printing a `Type` prints its name. A `toString` on the value doesn't change it.
+- On a value whose type is known, such as an `int` or a `Text`, `runtimeType` is that type. A member of the type's own called `runtimeType` takes precedence.
+- A type's identity is a hash of its fully qualified name with its type arguments, such as `ui.ForEach<main.Item, int>`, not an address, so it is the same in every build of the program.
+
+## AnyHashable
+
+`AnyHashable` holds any hashable value with its type erased, as Swift's does, so one map or set can hold keys of different types. Values convert to it where it is expected, or with `AnyHashable(x)`, and `as?` gives them back:
+
+```vex title="anyhashable.vx"
+struct Point: Hashable {
+    x: int
+    y: int
+}
+
+fn main() {
+    var seen: [AnyHashable: string] = [1: "int", "one": "string"]
+    seen[Point(x: 1, y: 2)] = "point"
+    println(seen[Point(x: 1, y: 2)] ?? "?", seen.len)
+
+    let k: AnyHashable = 1
+    println(k == 1, k == AnyHashable("1"))
+    if let n = k as? int {
+        println(n + 1)
+    }
+    println(k, k.runtimeType, k is string)
+}
+```
+
+```text title="Output"
+point 3
+true false
+2
+1 int false
+```
+
+- Two AnyHashables are equal when they hold the same type and equal values: `AnyHashable(1)` isn't `AnyHashable("1")`. They hash as their values do.
+- `==` with another value converts that value, from either side: `k == 1`.
+- `is`, `as?` and typed patterns test the type held, which must be hashable: `k is int`, `case p: Point`.
+- Printing shows the value held, and `runtimeType` is its type. An AnyHashable is a small heap box, so it can't be sent to an [isolate](/docs/concurrency/isolates).
 
 ## Rules and edge cases
 

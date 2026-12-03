@@ -175,14 +175,60 @@ fn main() {
 ```
 
 ```text title="Output"
-error: can't tell which enum '.empty' belongs to
+error: can't tell which type '.empty' belongs to
  --> no_type.vx:4:13
   |
 4 |     let c = .empty
-  |             ^^^^^^ write the enum name, e.g. Shape.empty
+  |             ^^^^^^ write the type name, e.g. Shape.empty
 ```
 
 A list starting with a full `Shape.circle(...)` gives the other items their type, so `[Shape.circle(radius: 1), .rect(width: 2, height: 3)]` works.
+
+### Static members with `.name`
+
+As in Swift, `.name` and `.name(...)` where an enum or struct `T` (or `T?`) is expected look first for a case of `T`, then for a static method of `T` that returns a `T` (or `T?`), and for a static constant or variable of `T` that holds one. With default parameters, this is how presets read:
+
+```vex title="presets.vx"
+enum Curve {
+    linear
+    spring(response: float, damping: float)
+
+    static fn gentle(response: float = 0.5) -> Curve => .spring(response: response, damping: 0.8)
+    static let snappy = Curve.spring(response: 0.2, damping: 1)
+}
+
+struct Font {
+    size: float
+    static let title = Font(size: 28)
+    static fn body(scale: float = 1) -> Font => Font(size: 17 * scale)
+}
+
+fn animate(curve: Curve = .gentle()) {
+    println(curve)
+}
+
+fn main() {
+    animate()
+    animate(curve: .gentle(response: 0.3))
+    animate(curve: .snappy)
+    animate(curve: .linear)
+    let f: Font = .title
+    let b: Font? = .body(scale: 2)
+    println(f.size, b?.size ?? 0)
+}
+```
+
+```text title="Output"
+Curve.spring(response: 0.5, damping: 0.8)
+Curve.spring(response: 0.3, damping: 0.8)
+Curve.spring(response: 0.2, damping: 1.0)
+Curve.linear
+28.0 34.0
+```
+
+- A static method is always called: `.gentle()`, not `.gentle`, which gives `'gentle' is a static method, so it needs ()`.
+- Cases win over static members of the same name, which a type can't declare anyway. Instance methods and static members of other types aren't found.
+- Patterns still name only cases, since a pattern can't run a function.
 
 ## Matching on an enum
 

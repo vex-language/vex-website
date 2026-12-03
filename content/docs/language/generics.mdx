@@ -212,6 +212,8 @@ fn main() {
 1 hi
 ```
 
+A call with only a trailing block can carry type arguments before the block: `Keyed<int, string> { id in "user {id}" }` creates the struct with the block as its last field, and `Keyed<int, string>.of { ... }` calls a static method. See [Trailing blocks](/docs/language/closures#values-from-if-and-match-and-generic-types).
+
 ## Generic enums
 
 Enums take type parameters the same way. The type arguments come from the values a case carries or from the expected type. Write them out only when neither says, as in `Result<string>.err("bad")`, where `err` carries no `T`:
