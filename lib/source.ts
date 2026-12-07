@@ -13,6 +13,7 @@ const docs = defineDocs({
   dir: 'content/docs',
   docs: {
     schema: pageSchema,
+    postprocess: { includeProcessedMarkdown: true },
     mdxOptions: applyMdxPreset({
       rehypeCodeOptions: {
         // Code stays dark in both themes, as in the brand guide.
