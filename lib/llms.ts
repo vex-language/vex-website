@@ -9,7 +9,9 @@ export const intro = `# Vex
 
 > ${siteDescription}
 
-Source code: https://github.com/vex-language/vex-lang. Try it online: ${siteUrl}/playground.`;
+Source code: https://github.com/vex-language/vex-lang. Try it online: ${siteUrl}/playground.
+
+Every page below is also available as Markdown: add \`.md\` to its URL.`;
 
 export function link(page: Page) {
   const desc = page.data.description ? `: ${page.data.description}` : '';
