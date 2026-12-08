@@ -1,6 +1,6 @@
 ---
 title: Structs
-description: Declaring structs, let fields and fields typed by their defaults, creating them with named and default arguments, init blocks, copy, private(set), methods, static members and static variables, toString, equality and hashing, properties, operators, and why structs are shared references.
+description: Declaring structs, let fields and fields typed by their defaults, creating them with named and default arguments, init blocks, copy, private(set) and pub(init), lazy fields, methods, static members and static variables, toString, equality and hashing, properties, operators, value structs, and why structs are shared references.
 ---
 
 A struct groups named values, called fields, into one type, and can carry methods that work on them. Structs are the main way to model data in Vex.
@@ -213,10 +213,42 @@ error: can't set 'count' outside Counter: it's private(set)
    |       ^^^^^ call a method of Counter that changes it
 ```
 
-- Creating the struct, or a [copy](#copies) of it, can still give the field a value: `Counter(count: 5)` and `c.copy(count: 0)` both work.
+- Creating the struct, or a [copy](#copies) of it, can still give the field a value: `Counter(count: 5)` and `c.copy(count: 0)` both work. `private(set)` and `internal(set)` limit assignment only, not the constructor's parameters: the field is a parameter wherever it can be read.
 - [Extensions](/docs/language/extensions) of the struct in its own module count as inside it. Extensions in other modules don't.
 - A field that is public and only changed by the struct is written `pub private(set) count = 0`. Other modules can read it but not assign it.
 - A `let` field can't also be `private(set)`: `a let field can't be private(set)`, since it can't be set at all after creation.
+
+### `pub(init)` fields
+
+In other modules a private field isn't a parameter of the constructor: it always takes its default there (see [Structs and other features](#structs-and-other-features)). `pub(init)` makes it a parameter everywhere and changes nothing else. The field stays private, so other modules can give its first value but never read or set it, as Kotlin's `class Cell<T>(private var held: T)`:
+
+```vex
+// ui/cell.vx
+pub struct Cell<T: Equatable> {
+    pub(init) held: T
+
+    pub get value -> T => held
+    pub fn set(next: T) { if next != held { held = next } }
+}
+```
+
+```vex
+// main.vx, in another module
+import "ui"
+
+fn main() {
+    let c = Cell(0)                       // or Cell(held: 0)
+    c.set(1)
+    println(c.value)                      // 1
+    println(c.held)                       // error: field 'held' of ui.Cell<int> is private to ui
+}
+```
+
+- It is an ordinary parameter, named after the field and in the field's place: it can be positional, have a default, take a trailing block and give a type argument.
+- It goes before `let`, `private(set)` and `internal(set)`, and after `internal`: `internal pub(init) origin: SourceLocation` is read only in its package and given by anyone who creates the struct.
+- A `pub` field is a parameter everywhere already, so `pub pub(init)` is an error, and so is `pub(init)` on a `let` field that `init` sets.
+- `copy` follows the field's own visibility: in other modules it keeps the value and can't be given a new one.
+- The field's type must be visible to those who create the struct, as for a `pub` field. `vex doc` lists the field as `pub(init) held: T`.
 
 Type names are written in `UpperCamelCase` and fields and methods in `lowerCamelCase`.
 
@@ -566,6 +598,38 @@ Ann: 30.0
 ```
 
 Methods can use every form a function can: parameters with defaults, named arguments, `=>` bodies, `throws` and `async`. See [Functions](/docs/language/functions).
+
+Fields and methods come before the built-in functions, as in Swift and Kotlin, so they may use names such as `print`, `input` and `str`:
+
+```vex title="builtin_names.vx"
+struct Logger {
+    lines: [string] = []
+    input: string = ""
+
+    fn print(s: string) {
+        lines.push(s)
+    }
+
+    fn run() {
+        print("started")                  // the method, not the built-in
+        print(input)
+    }
+}
+
+fn main() {
+    let log = Logger(input: "a.txt")
+    log.run()
+    println(log.lines)
+}
+```
+
+```text title="Output"
+["started", "a.txt"]
+```
+
+- Fields, methods, getters, enum cases, interface requirements, extension members and static constants may be named `print`, `println`, `eprint`, `eprintln`, `input`, `assert`, `str` or `expect`. So may parameters, and so argument labels, and locals, which hide the built-in in their scope. A function, struct or other declaration of a module can't.
+- Calling a built-in that a local or field hides is an error naming what hides it: `'str' is a string here: a variable hides the built-in function 'str'`.
+- `panic` stays reserved everywhere, and the built-in types `int`, `float`, `bool`, `string`, `void` and `Error`, and `self`, can't name anything.
 
 ### `self`
 
@@ -939,6 +1003,63 @@ fn main() {
 
 See [Memory](/docs/language/memory) for how references, values and the garbage collector fit together.
 
+### Value structs
+
+A small struct that nothing can change is stored inline and passed by value instead of being allocated: `struct Size: Equatable { let width: float; let height: float }` costs no more than two floats, in a list, a field or a return value. Nothing can change such a struct or tell two copies apart, so this is invisible apart from the speed. It is how small geometry types and styles avoid the [garbage collector](/docs/language/memory).
+
+A struct is a value struct when:
+
+- every field is `let` and holds an `int`, `float`, `bool`, `string`, an enum whose cases carry no values, an optional of those, or another value struct;
+- it takes at most 64 bytes in all, where a `string` takes 16 bytes, an optional 8 more (except an optional enum), and the other types 8;
+- it lists no interfaces besides `Equatable`, `Hashable` and `Codable`, and has no `init` block or [`lazy let`](#lazy-fields) field;
+- no code compares its values with `===` or `!==`.
+
+Generic structs and extension types are never value structs. A `Hashable` one still hashes and compares by its fields, and sets and maps keep it inline in their entries. A `Codable` one encodes and decodes as any Codable struct does and stays inline, so `json.decode<[Point]>(text)` fills the list with the values themselves. A string field shares its text with every copy, as strings always do.
+
+`@valueStruct` before a struct makes sure it stays inline. The struct compiles exactly as without it, and when it doesn't qualify, the compiler stops with an error that lists every reason, such as the size against the 64-byte limit or a field that isn't `let`:
+
+```vex title="font.vx"
+enum FontWeight: Codable { regular, bold }
+
+@valueStruct
+struct Font: Hashable, Codable {
+    let family: string
+    let size: float = 16
+    let weight: FontWeight = .regular
+}
+
+fn main() {
+    let body = Font(family: "Inter")
+    let title = body.copy(size: 28, weight: .bold)
+    let fonts: Set<Font> = [body, title, Font(family: "Inter")]
+    println(title)
+    println(fonts.len, body == Font(family: "Inter"))
+}
+```
+
+```text title="Output"
+Font(family: "Inter", size: 28.0, weight: FontWeight.bold)
+2 true
+```
+
+```vex title="style.vx"
+@valueStruct
+struct Style {
+    let font: Font
+    color: int
+}
+```
+
+```text title="Output"
+error: Style can't be a value struct: field 'color' isn't let
+ --> style.vx:2:8
+  |
+2 | struct Style {
+  |        ^^^^^
+```
+
+`@valueStruct` takes no arguments, and `vex doc` and the editor show it in the struct's signature.
+
 ## Printing and string conversion
 
 `println`, `str(...)` and string interpolation all show a struct as its type name followed by every field in declaration order, with strings quoted, unless the struct has a [`toString`](#tostring) method:
@@ -1192,6 +1313,7 @@ error: field 'shape' is Shape, which has no ==, so Slot can't be Equatable
   |            ^^^^^ write your own operator ==, comparing it with ===
 ```
 
+- A derived `==` first checks whether both sides are the same object, and if so is `true` without comparing a field. This is guaranteed, as it is for lists, maps and sets, so comparing an unchanged value with itself costs the same however large it is. A struct that writes its own `operator ==` decides for itself.
 - A field holding a function, or an optional one, compares by identity (`===`) in the derived `==`, so a struct with an action works. A closure made anew each time makes the struct unequal to the old one, which errs on the side of "changed". Such a struct can't be `Hashable`.
 - `Hashable` needs every field to be hashable, or a `float`. Optionals of hashable types are hashable, and `nil` hashes apart from every value:
 
@@ -1284,14 +1406,14 @@ fn main() {
     for d in session.fields() {
         d.dispose()
     }
-    println(session.fields().len)
+    println(session.fields().len, session.fieldNames())
 }
 ```
 
 ```text title="Output"
 closed app.log
 closed cache.db
-2
+2 ["log", "cache"]
 ```
 
 An interface that extends `Fields<T>` gives the listing to every struct that implements it, without opting in, so a framework can reach the state of every view:
@@ -1332,7 +1454,8 @@ State(true)
 
 - A field is listed when its declared type is a `T`: `T` itself, a struct or enum that implements it, or an interface that extends it. Fields of other types are left out.
 - A field that holds a `T` inside an optional, list, set or map, such as `State<int>?` or `[File]`, is an error, since leaving it out would go unnoticed and would shift the positions of the fields after it: `Fields<Disposable> can't list field 'files' of type [Disposable], since it holds a Disposable inside it`. Keep each in a field of its own, or write `fields()` yourself.
-- A type's own `fn fields()` replaces the generated one, as a hand-written `hash()` does. Enums list no fields.
+- `fieldNames()` gives the names of the fields `fields()` lists, at the same positions, so a tool can label each value. It is generated with `fields()`, in every build, and names private and internal fields too.
+- A type's own `fn fields()` replaces the generated one, as a hand-written `hash()` does. Enums list no fields. A hand-written `fields()` gets an empty `fieldNames()`, since generated names could pair with the wrong values; write `fn fieldNames() -> [string]` beside it to name them.
 - A type has one `fields()`, so it can't get two `Fields<...>` with different element types; give both kinds of field one interface to implement.
 - Structs are shared references, so the list holds the field values themselves. Two instances of the same struct list their fields at the same positions, which lets a framework pair the old and new values of each field.
 
@@ -1397,6 +1520,48 @@ error: can't assign to 'f': it has a getter but no setter
 
 A common pattern stores the real value in a field with a leading underscore and exposes it through a property. The underscore is only a naming convention; [`pub`](/docs/projects/modules) is what controls visibility.
 
+## Lazy fields
+
+`lazy let` declares a field worked out on its first read and kept, as Swift's `lazy var` and Kotlin's `by lazy`. Its value may use `self`, other fields, methods and other lazy fields:
+
+```vex title="lazy.vx"
+struct Item {
+    name: string
+    price: float
+}
+
+struct Order {
+    let items: [Item]
+    let tax: float = 0.25
+    lazy let total: float = items.map { it.price }.sum() * (1 + tax)
+    lazy let summary: string = "{items.len} items, {total}"
+}
+
+fn main() {
+    let o = Order(items: [Item(name: "pen", price: 2), Item(name: "ink", price: 6)])
+    println(o.summary)
+    println(o.total)
+    let more = o.copy(tax: 0.5)
+    println(more.total)
+    println(o)
+}
+```
+
+```text title="Output"
+2 items, 10.0
+10.0
+12.0
+Order(items: [Item(name: "pen", price: 2.0), Item(name: "ink", price: 6.0)], tax: 0.25)
+```
+
+- It needs a type and a value, and is read like a field. Nothing can assign it, and it isn't a parameter of the constructor or of `copy`. A value of `nil` is kept like any other.
+- It is worked out once per struct. `copy(...)` makes a new struct, which works it out again from its own fields, so the copy with a different `tax` gets its own `total`. Use it for values that depend only on `let` fields.
+- Reading it while it is being worked out, as `lazy let x: int = x + 1` would, stops the program at the field.
+- It isn't one of the struct's fields: printing, derived `==` and hashing, JSON, `fields()` and `fieldNames()` leave it out.
+- A copy sent to another isolate starts without the kept value and works it out on its first read.
+- A struct with a lazy field is always kept on the heap, even when it is small and all `let`, since the kept value is written into the object.
+- It can meet an interface's getter, and can be `pub` or `internal`. Extensions, extension types, enums and extern structs have nowhere to keep it and can't declare one.
+
 ## Observing changes with didSet
 
 A block after a field runs after every assignment to that field, with the previous value in `oldValue`:
@@ -1427,6 +1592,7 @@ count: 6 -> 10
 - It runs for assignments from outside (`c.count = ...`) and inside methods (`count = ...`), but not when the struct is created.
 - Assigning the field inside its own `didSet` doesn't run it again, so a `didSet` can clamp the value.
 - Changing what a field refers to, such as pushing to a list field, isn't an assignment and doesn't run it.
+- A field [typed by its default](#fields-typed-by-their-defaults) can have one too: `score = 0 { didSet { ... } }`, where `oldValue` has the field's type.
 
 ## Operators
 
@@ -1530,7 +1696,7 @@ The parent and child refer to each other. That cycle is fine: the [garbage colle
 - **Extensions.** Methods, getters and static members can be added to a struct after it is declared. See [Extensions](/docs/language/extensions).
 - **Patterns.** `match p { Point(x: 0, :y) => ... }` tests and takes apart a struct. See [Patterns](/docs/language/patterns).
 - **Tear-offs.** `User.new` is the constructor as a function value, and `user.greet` is a method bound to `user`. See [Closures](/docs/language/closures).
-- **Modules.** Structs, fields and methods are private to their module unless marked `pub`. Another module can only create a struct whose private fields all have defaults; otherwise it reports `lib.Wall can't be created outside lib because field 'secret' is private`. See [Modules](/docs/projects/modules).
+- **Modules.** Structs, fields and methods are private to their module unless marked `pub`, or `internal` to share them with the rest of the package. In other modules a private field isn't a parameter of the constructor: it takes its default there, and giving it is an error, `field 'y' of lib.Point is private to lib`. So another module can only create a struct whose private fields all have defaults, unless they are marked [`pub(init)`](#pubinit-fields); otherwise it reports `lib.Wall can't be created outside lib because field 'secret' is private`. An `internal` field likewise isn't a parameter outside its package. See [Modules](/docs/projects/modules).
 
 ## Rules and edge cases
 
@@ -1543,7 +1709,7 @@ The parent and child refer to each other. That cycle is fine: the [garbage colle
 - `let` and `var` on a variable apply to the name, not the struct's fields.
 - A `const` inside a struct must be written `static const`.
 - Parameters, loop variables and `self` can't be reassigned, but the fields of a struct they refer to can be changed.
-- `==` works only on structs that list `Equatable` or `Hashable` or define `operator ==`. `===` works on every struct.
+- `==` works only on structs that list `Equatable` or `Hashable` or define `operator ==`. `===` works on every struct, though using it on one keeps it from being a [value struct](#value-structs).
 - A struct can be a map key when it lists `Hashable`.
 - Default values are evaluated at each creation, can't use other fields, and can't recreate the struct endlessly.
 - `didSet` doesn't run during creation, and getters and setters can't throw.

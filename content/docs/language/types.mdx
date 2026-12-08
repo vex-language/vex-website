@@ -1,6 +1,6 @@
 ---
 title: Types
-description: The built-in types (int, float, bool, string, lists, maps, sets, Bytes, records, optionals, ranges, function types), number semantics, conversions and safe parsing, type inference rules, type aliases, comparing values, type tests with is and as?, runtimeType and Type, and AnyHashable.
+description: The built-in types (int, float, bool, string, lists, maps, sets, Bytes, records, optionals, ranges, function types), number semantics, conversions and safe parsing, type inference rules, type aliases, comparing values, type tests with is and as?, runtimeType, Type and declaredAt, and AnyHashable.
 ---
 
 Vex is statically typed: every value has a type known at compile time, and the compiler rejects a program that mixes types in ways that don't fit. You write few types yourself, because the compiler infers them from values. This page lists the built-in types, explains how numbers behave, how to convert between types, how inference works, how to name a type with `typedef`, and how to ask an interface value which type it holds.
@@ -375,7 +375,7 @@ fn main() {
 
 ## Comparing values
 
-`==` and `!=` work on `int`, `float`, `bool`, `string` and enums whose cases carry no values, and on lists, maps, optionals and records whose contents can be compared. Two ranges are equal when they give the same values, so `0..3 == 0..=2`. Sets compare item by item whatever their order, and `Bytes` byte by byte. Structs and enums compare with `==` when they list `Equatable` or `Hashable`, or define `operator ==`. `===` and `!==` tell whether two references are the same object. `<`, `<=`, `>` and `>=` work on `int`, `float`, `string`, enums whose cases carry no values, and structs and enums that define `operator <`. [Operators](/docs/language/operators#comparison) has the details, and [Structs](/docs/language/structs#equality) shows `Equatable` and `Hashable`.
+`==` and `!=` work on `int`, `float`, `bool`, `string` and enums whose cases carry no values, and on lists, maps, optionals and records whose contents can be compared. Two ranges are equal when they give the same values, so `0..3 == 0..=2`. Sets compare item by item whatever their order, and `Bytes` byte by byte. Structs and enums compare with `==` when they list `Equatable` or `Hashable`, or define `operator ==`. `===` and `!==` tell whether two references are the same object, and `==` on two lists, maps, sets, `Bytes`, enums with values or structs with a derived `==` is `true` at once when both sides are the same object, without visiting an element or field. `<`, `<=`, `>` and `>=` work on `int`, `float`, `string`, enums whose cases carry no values, and structs and enums that define `operator <`. [Operators](/docs/language/operators#comparison) has the details, and [Structs](/docs/language/structs#equality) shows `Equatable` and `Hashable`.
 
 ## Type tests
 
@@ -465,7 +465,8 @@ error: Shape has no member 'radius'
 
 ### Rules for type tests
 
-- The value tested must be an interface or an [`AnyHashable`](#anyhashable). An optional must be unwrapped first, and a value whose type is already known is reported (`'is' tests an interface value, but this is Circle`).
+- The value tested must be an interface or an [`AnyHashable`](#anyhashable), and a value whose type is already known is reported (`'is' tests an interface value, but this is Circle`).
+- An optional interface value is unwrapped, as in Swift: with `view: View?`, `view as? Text` is `nil` when `view` is, `view is Text` is `false` for `nil`, and after `if view is Text` it is a `Text`. The same goes for `AnyHashable?`.
 - The type must be able to hold it: a struct or enum that implements the interface, or another interface. `s is Point` when `Point` doesn't implement `Shape` gives `Point doesn't implement Shape, so a Shape value is never one`, and `s is Shape` gives `every Shape is a Shape, so this always holds`.
 - There is only `as?`. A plain `as` gives `Vex has only as?, not as`, just as there is no force unwrap.
 - `is` and `as?` bind tighter than `??` and comparisons and looser than `+`, so `(x as? T)?.field` needs the parentheses.
@@ -523,6 +524,26 @@ int string
 - `.name` is the type as written, with its type arguments, and printing a `Type` prints its name. A `toString` on the value doesn't change it.
 - On a value whose type is known, such as an `int` or a `Text`, `runtimeType` is that type. A member of the type's own called `runtimeType` takes precedence.
 - A type's identity is a hash of its fully qualified name with its type arguments, such as `ui.ForEach<main.Item, int>`, not an address, so it is the same in every build of the program.
+- `.declaredAt` is where a struct or enum of the program or its packages is declared, as a `SourceLocation?` pointing at its name, so a tool can open a view's source. An instance of a generic type gives the generic declaration. It is `nil` for built-in and standard library types, and for every type in release builds, which hold no source paths:
+
+```vex title="decl.vx"
+interface View {}
+
+struct Counter: View {
+    count = 0
+}
+
+fn main() {
+    let v: View = Counter()
+    println(v.runtimeType.declaredAt)
+    println(3.runtimeType.declaredAt)
+}
+```
+
+```text title="Output"
+decl.vx:3:8
+nil
+```
 
 ## AnyHashable
 

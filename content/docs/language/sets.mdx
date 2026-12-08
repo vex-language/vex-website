@@ -1,6 +1,6 @@
 ---
 title: Sets
-description: Creating sets from list literals, inserting and removing items, union, intersection, subtracting and subsets, item types, iteration order, equality, reference semantics, copying and JSON.
+description: Creating sets from list literals, inserting and removing items, union, intersection, subtracting and subsets, item types, iteration order, equality, reference semantics, copying, freezing and JSON.
 ---
 
 A set, written `Set<T>`, holds values without repeats, as in Swift. It answers "is this value in here?" quickly, whatever its size. Sets keep their items in the order they were first added, and like lists and maps they are shared references.
@@ -104,6 +104,7 @@ true false
 | `s.isSubset(of: other)` | `bool` | Whether every item of `s` is in `other`. |
 | `s.toList()` | `[T]` | A new list of the items, in order. |
 | `s.copy()` | `Set<T>` | A new set with the same items. |
+| `s.freeze()`, `s.isFrozen` | `Set<T>`, `bool` | Makes the set unchangeable and returns it; whether it is. See [Freezing](/docs/language/lists#freezing). |
 
 `other` is a set or a list of the same item type.
 
@@ -167,7 +168,7 @@ fn main() {
 [1, 2, 3] [1, 2, 3] [1, 2, 3, 99] true false
 ```
 
-A [constant](/docs/language/constants) set can't change: `vowels.insert("i")` gives `can't change a constant set: 'vowels' is constant`, with the hint `change a copy instead: var mine = vowels.copy()`.
+A [constant](/docs/language/constants) set can't change: `vowels.insert("i")` gives `can't change a constant set: 'vowels' is constant`, with the hint `change a copy instead: var mine = vowels.copy()`. Constant sets are frozen, and a set frozen with `freeze()` can't change either: `insert`, `remove` and `clear` on it stop the program with `can't change a frozen set; change a copy made with .copy()`.
 
 ## Sets in JSON
 
@@ -201,7 +202,7 @@ See [vex:json](/docs/stdlib/json).
 
 - A set holds one item type, and each value at most once.
 - Items are compared with `==` and hashed, which is why they need a key type.
-- `===` tells whether two names refer to the same set.
+- `===` tells whether two names refer to the same set. `==` on the same set is `true` without visiting an item.
 - A set sent to another [isolate](/docs/concurrency/isolates) is copied.
 - A struct, enum or interface called `Set` hides the built-in one in its module.
 

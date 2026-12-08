@@ -255,7 +255,20 @@ abc 3
 [3, 7]
 ```
 
-Records can't be map keys yet: `(int, int) can't be a map key`. Build a string key such as `"{x},{y}"` instead.
+Records can be map keys and set items when all their fields can, so a grid can be keyed by its coordinates:
+
+```vex title="keys.vx"
+fn main() {
+    var grid: [(int, int): string] = [(0, 0): "origin"]
+    grid[(2, 3)] = "tree"
+    let seen: Set<(int, int)> = [(1, 1), (1, 1), (2, 0)]
+    println(grid[(2, 3)] ?? "?", seen.len)
+}
+```
+
+```text title="Output"
+tree 2
+```
 
 ## How records print
 

@@ -126,6 +126,7 @@ Doubled: [6, 2, 4]
 - Empty braces are an error: `empty {} in string`, with the hint `put a value inside, or write \{ for a literal brace`.
 - A `{` always starts interpolation. Write `\{` for a literal brace. A lone `}` without a matching `{` is plain text, but `\}` is clearer.
 - A string inside the braces can have its own interpolation.
+- An interpolated string allocates only its result: ints and floats without a format spec are written straight into it. Other values, such as lists, and values with a spec, allocate a string each.
 
 Vex has no `? :` operator (`Vex has no ? : operator`). To choose between two texts inside a string, use `match`, and nest strings freely:
 
@@ -339,7 +340,26 @@ fn main() {
 
 - `len` counts Unicode code points, not bytes and not user-perceived characters. `"👍🏽"` is a thumbs-up followed by a skin-tone modifier, so its length is 2.
 - Indexes in slices, `substring`, `indexOf` and `lastIndexOf` count code points the same way.
-- Strings can't be indexed with `s[i]` (`a string can't be indexed by int`) or looped over directly (`can't loop over a value of type string`). Loop over `.chars()`, and take one character with `s[i..=i]` (see [Slicing](#slicing)).
+- Strings can't be indexed with `s[i]` (`a string can't be indexed by int`). Take one character with `s[i..=i]` (see [Slicing](#slicing)).
+- A `for` loop over a string visits each character, as a string, the same as looping over `.chars()`, and builds no list of characters:
+
+```vex title="loop_chars.vx"
+fn main() {
+    for c in "héllo" {
+        print("[{c}]")
+    }
+    println()
+    for i, c in "abc" {
+        print("{i}:{c} ")
+    }
+    println()
+}
+```
+
+```text title="Output"
+[h][é][l][l][o]
+0:a 1:b 2:c
+```
 - Names in code are ASCII only; strings and comments can hold any Unicode text.
 
 ### Grapheme clusters

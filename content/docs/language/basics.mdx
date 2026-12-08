@@ -122,7 +122,7 @@ if count > 10 {
 
 ### `let` fixes the name, not the value
 
-`let` stops the name from pointing at something else. It doesn't freeze what the name points at. A list, map or struct declared with `let` can still be changed through its methods and fields:
+`let` stops the name from pointing at something else. It doesn't make what the name points at unchangeable (a list, map or set does that with [`freeze()`](/docs/language/lists#freezing)). A list, map or struct declared with `let` can still be changed through its methods and fields:
 
 ```vex title="letlist.vx"
 fn main() {
@@ -318,22 +318,25 @@ Names are case-sensitive. The compiler doesn't enforce a style, but the standard
 [Keywords](/docs/language#keywords) can't be used as names. A few other names are also taken:
 
 - The built-in types `int`, `float`, `bool`, `string`, and `void`, which isn't a type in Vex but is reserved.
-- The built-in functions `print`, `println`, `input`, `panic`, `assert`, `str`, `int` and `float`.
 - `Error`, the built-in error type, and `self`.
+- `panic`, since a bare `panic(...)` ends a branch as `return` does.
 - Names starting with `$`, which are the positional fields of [records](/docs/language/records): `$1`, `$2`.
 
-```vex title="reserved.vx"
+The built-in functions `print`, `println`, `eprint`, `eprintln`, `input`, `assert`, `str` and `expect` can't name a function, struct, enum, interface, type alias or constant of a module: `'print' is a built-in function and can't be used as a function name`. Members and locals may use them, as in Swift and Kotlin: fields, methods, enum cases, parameters and local variables, which hide the built-in in their scope (see [Structs](/docs/language/structs#methods)). Calling a built-in that a local hides is an error that says so:
+
+```vex title="hide.vx"
 fn main() {
-    let println = 3
+    let str = "five"
+    println(str(5))
 }
 ```
 
 ```text title="Output"
-error: 'println' is a built-in function and can't be used as a variable name
- --> reserved.vx:2:9
+error: 'str' is a string here: a variable hides the built-in function 'str'
+ --> hide.vx:3:13
   |
-2 |     let println = 3
-  |         ^^^^^^^ choose another name
+3 |     println(str(5))
+  |             ^^^ rename the variable to call the built-in function
 ```
 
 ## Scope and shadowing
