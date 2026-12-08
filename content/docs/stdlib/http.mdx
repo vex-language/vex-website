@@ -373,11 +373,13 @@ q=two%20words
 - Only `http` and `https` URLs are taken. Host names are lower-cased, and IPv6 addresses go in brackets: `http://[::1]:8080/`.
 - Spaces and other characters a URL can't hold are percent-encoded, escapes already there are kept, and `.` and `..` segments are applied.
 - A user name or password in the URL throws `invalidUrl`; send an `Authorization` header instead. Names outside ASCII need their punycode form.
-- `queryParameters` decodes the query, reading `+` as a space; a name given more than once keeps its last value. `decodeComponent` gives `nil` when an escape is broken.
+- `queryParameters` decodes the query as form data, reading `+` as a space; a name given more than once keeps its last value.
+- `encodeComponent` escapes every character but letters, digits and `-._~`, and leaves escapes already in the text as they are, so `encodeComponent("a%20b c")` is `a%20b%20c`. `decodeComponent` is [`strings.percentDecode`](/docs/stdlib/strings#percentdecode) giving `nil` instead of throwing when an escape is broken or the result isn't UTF-8; `+` stays a `+`. For text that must be encoded whole, `%` included, or for form data, use `strings.percentEncode`.
 
 ## Errors
 
 ```vex
+@nonExhaustive
 pub enum HttpError {
     invalidUrl(url: string, reason: string)
     invalidRequest(reason: string)
@@ -388,6 +390,8 @@ pub enum HttpError {
     decompression(error: compress.CompressError)
 }
 ```
+
+`HttpError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 | Case | When |
 |---|---|

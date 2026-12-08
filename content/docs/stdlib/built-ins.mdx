@@ -5,17 +5,23 @@ description: Every built-in function, type and constraint, safe number parsing, 
 
 Built-ins are the functions, types and members that every Vex file can use without an import. This page lists all of them. The signatures use `T` for a list's element type, `K` and `V` for a map's key and value types, and `?` for an optional result.
 
-Built-in names are reserved. You can't name a variable, function, parameter or type `print`, `println`, `eprint`, `eprintln`, `input`, `panic`, `assert`, `expect`, `str`, `int`, `float`, `bool`, `string`, `void` or `Error`:
+The built-in types `int`, `float`, `bool`, `string`, `void` and `Error`, and `self`, can't name anything. The built-in functions `print`, `println`, `eprint`, `eprintln`, `input`, `assert`, `str` and `expect` can't name a function, struct, enum, interface, typedef or constant of a module, but members and locals may use them, as in Swift and Kotlin:
+
+- Fields, methods, getters, enum cases, interface requirements, extension members and static constants: `struct TextField { input: string }`, `enum Stream { input, output }`.
+- Parameters, and so argument labels: `fn show(input: string, str: int)` is called `show(input: "a", str: 1)`.
+- Local variables, loop variables, pattern names and local functions, which hide the built-in in their scope.
+
+Inside a method, a member comes before the built-in: in a struct with a method `print(s: string)`, a bare `print("hi")` calls the method. Calling a built-in that a local or field hides is an error that names what hides it:
 
 ```text
-error: 'str' is a built-in function and can't be used as a variable name
- --> reserved.vx:2:9
+error: 'str' is a string here: a variable hides the built-in function 'str'
+ --> reserved.vx:3:13
   |
-2 |     let str = "x"
-  |         ^^^ choose another name
+3 |     println(str(5))
+  |             ^^^ rename the variable to call the built-in function
 ```
 
-The async helpers `run`, `all` and `any`, and `hash`, are the exception: a function of your program with the same name replaces them.
+`panic` stays reserved everywhere, since a bare `panic(...)` ends a branch, as `return` does. The async helpers `run`, `all` and `any`, and `hash`, `zip` and `freeze`, are ordinary names: a function of your program with the same name replaces them.
 
 ## Functions
 
@@ -35,6 +41,8 @@ The async helpers `run`, `all` and `any`, and `hash`, are the exception: a funct
 | `assert(condition: bool, message: string = "")` | `void` | Stops the program when the condition is false |
 | `expect(condition: bool, message: string = "")` | `void` | In tests, reports the condition as failed without stopping the test |
 | `hash(values...)` | `int` | Combines the hashes of its arguments |
+| `zip(xs: [A], ys: [B])` | `[(A, B)]` | The pairs of two lists, as long as the shorter; a `for` loop over it builds no list |
+| `freeze(x: T)` | `T` | Freezes `x` when it is a list, map or set, or an optional holding one, and gives it back; leaves any other value alone |
 | `run(future)` | the future's value | Waits for a future from code that isn't async |
 | `all(futures)` | a future | Waits for every future in a list |
 | `any(futures)` | a future | Waits for the first future in a list to finish |
@@ -87,7 +95,7 @@ How values print:
 
 Passing something with no value, such as the result of a `void` function, is a compile error: `this expression has no value to print`.
 
-Output to standard output is buffered. The runtime flushes it before it writes an error, before `os.run` and `os.output` start a command, and when the program ends, so output and error messages appear in order.
+Standard output passes each line on when it ends, to a terminal or a pipe alike, so `vex run app.vx | tee log` shows progress as it happens. Into a regular file (`> out.txt`) it is fully buffered, which is many times faster. The runtime flushes it before it writes an error, before `os.run` and `os.output` start a command, and when the program ends, so output and error messages appear in order; [`os.stdout.flush()`](/docs/stdlib/os#stdout-and-stderr) writes out a line not yet ended.
 
 ### eprint and eprintln
 
@@ -131,6 +139,8 @@ Name: Age: Hi Ann, next year you turn 42
 ```
 
 The prompts and the answer appear on one line here because the input came from a pipe, not a keyboard.
+
+While one isolate waits in `input`, the others keep running, and starting a program with [`vex:process`](/docs/stdlib/process) doesn't wait for it.
 
 ### str
 
@@ -352,6 +362,8 @@ slept
 | `Stream<T>` | Values of type `T` that arrive over time, read with `for await`; see [Streams](/docs/concurrency/async#streams) |
 | `StreamController<T>` | Makes a `Stream<T>` that other code fills with `add(value)` and ends with `close()`; see [StreamController](/docs/concurrency/async#streamcontroller) |
 | `Channel<T>` | A queue of `T` values shared between isolates |
+| `TaskScope` | Owns tasks that outlive the code that started them; see [Task scopes](/docs/concurrency/async#task-scopes) |
+| `SourceLocation` | A `file`, `line` and `column`, which a parameter defaulting to `#callerLocation` fills with the place of each call; see [Functions](/docs/language/functions) |
 
 The [Built-in types](/docs/language/types) page covers the language rules for each one.
 
@@ -570,6 +582,10 @@ Lists are shared references: `let b = a` makes `b` another name for the same lis
 | `slice(from: int, to: int)` | `[T]` | A new list of the items from `from` up to, not including, `to`; the same as `xs[from..to]` |
 | `copy()` | `[T]` | A new list with the same items |
 | `cast<U>()` | `[U]` | A copy with each item converted to `U`, such as a `[Circle]` to a `[Shape]`; see [Converting lists](/docs/language/lists) |
+| `indices` | `Range` | The positions `0..len`, for `for i in xs.indices`. A property |
+| `enumerated()` | `[(int, T)]` | The `(position, item)` pairs, for `for (i, x) in xs.enumerated()`; a `for` loop over it builds no list |
+| `freeze()` | `[T]` | Makes the list unchangeable from then on, through every name for it, and returns it |
+| `isFrozen` | `bool` | Whether the list is frozen. A property |
 
 Indexing with `xs[i]` reads and `xs[i] = v` writes. An index below 0 or at or past `len` stops the program, and so does one passed to `insert`, `remove` or `slice`. Indexing with a range, `xs[1..3]`, `xs[2..]` or `xs[..2]`, gives a new list; see [Slicing](/docs/language/lists#slicing).
 
@@ -608,7 +624,8 @@ true 2 4
 - Sorting is stable: items the order treats as equal keep their order.
 - Changing a list from inside the function passed to `sort(by:)` or `removeWhere` stops the program: `the list changed while it was being sorted`.
 - `map`, `flatMap` and `reduce` can't be torn off as function values yet (`'map' can't be used as a value`); the other members can, as in `let add = nums.push`.
-- A list from a `const` can't be changed. Changing it through another name stops the program: `can't change a constant list; change a copy made with .copy()`.
+- A list from a `const` can't be changed. Changing it through another name stops the program: `can't change a frozen list; change a copy made with .copy()`. Constant lists are frozen, so `isFrozen` is `true` for them.
+- A frozen list fails in the same way at the line that changes it: `can't change a frozen list; change a copy made with .copy()`. Freezing takes the same time for any length and is for good; `copy()` gives a list that can change. The items themselves aren't frozen.
 
 More on lists, with an example of each group of members, is on [Lists](/docs/language/lists#list-members).
 
@@ -630,6 +647,7 @@ Maps are shared references too. They keep their keys in the order they were firs
 | `filter(keep: fn(K, V) -> bool)` | `[K: V]` | A new map of the entries `keep` returns true for |
 | `mapValues(f: fn(V) -> R)` | `[K: R]` | A new map with the same keys and what `f` returns as values |
 | `copy()` | `[K: V]` | A new map with the same entries |
+| `freeze()`, `isFrozen` | `[K: V]`, `bool` | Makes the map unchangeable and returns it; whether it is |
 
 Reading `m[key]` gives a `V?`, which is `nil` when the key is missing, and `m[key] = value` adds or replaces an entry.
 
@@ -685,7 +703,7 @@ pear 0
 true false
 ```
 
-- `getOrPut` and `update` change the map, so they can't be used on a constant map. `filter`, `mapValues` and `entries` leave it as it is.
+- `getOrPut` and `update` change the map, so they can't be used on a constant map, and fail on a frozen one, as setting a key does. `filter`, `mapValues` and `entries` leave it as it is.
 - `update` never adds a key. `m[k] += 1` is a compile error, since the key may be missing; write `m[k] = (m[k] ?? 0) + 1`, or `m.update(k) { it + 1 }` when the key is known to be there.
 - `mapValues` can't return an optional, since a map's values can't be optional.
 
@@ -708,6 +726,7 @@ A `Set<T>` holds values without repeats, in the order they were first added. A l
 | `isSubset(of: other)` | `bool` | Whether every item is in `other`, a set or a list |
 | `toList()` | `[T]` | A new list of the items, in order |
 | `copy()` | `Set<T>` | A new set with the same items |
+| `freeze()`, `isFrozen` | `Set<T>`, `bool` | Makes the set unchangeable and returns it; whether it is |
 
 ```vex title="sets.vx"
 fn main() {
@@ -733,7 +752,7 @@ false true
 - Items can be any type a map key can be: `int`, `string`, `bool`, `Bytes`, enums whose cases carry no values, records of these, and structs and enums that list `Hashable`.
 - A set prints like a list. Two sets are `==` when they hold the same items, in any order.
 - Removing an item and inserting it again moves it to the end. A loop sees the items that were there when it started.
-- A set from a `const` can't change; `copy()` gives one that can. A set is Codable when its items are, and is written as a JSON list.
+- A set from a `const` or one that is frozen can't change; `copy()` gives one that can. A set is Codable when its items are, and is written as a JSON list.
 
 ## Bytes
 

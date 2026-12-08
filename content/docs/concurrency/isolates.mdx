@@ -103,7 +103,7 @@ fn main() {
 
 ### Errors
 
-When the function throws, `isolate.run` gives a `Future<T, E>` and the error is copied back like a result. Handle it at the `await` as usual:
+When the function throws, `isolate.run` gives a `Future<T, E>` and the error comes back like a result. Handle it at the `await` as usual:
 
 ```vex title="iso_errors.vx"
 import "vex:isolate"
@@ -179,7 +179,7 @@ page of a.com + page of b.com
 5050
 ```
 
-The same copying rules apply: what the closure uses is copied when it starts, and its result is copied back.
+The same rules apply: what the closure uses is copied when it starts, and its result comes back to the caller.
 
 ### Cancelling and timeouts
 
@@ -194,7 +194,7 @@ When the time runs out, `total` is `nil` and the isolate's result is dropped.
 
 ## Copies, not shared memory
 
-What the closure uses is copied **when `isolate.run` is called**, and the result is copied back when the function returns. The isolate works on its own copies. Changing them doesn't change the originals, and later changes on the main isolate aren't seen by the worker:
+What the closure uses is copied **when `isolate.run` is called**, and the result comes back when the function returns. The isolate works on its own copies. Changing them doesn't change the originals, and later changes on the main isolate aren't seen by the worker:
 
 ```vex title="copies.vx"
 import "vex:isolate"
@@ -218,6 +218,8 @@ async fn main() {
 ```text title="Output"
 116 1 10
 ```
+
+**Results move rather than copy.** Its result, or its error, comes back without a copy: the isolate ends with it, so the memory holding it is handed to the waiting isolate, which takes it in in time that doesn't grow with the result's size. The program sees what a copy would give: the result belongs to the caller alone, and frozen lists, maps and sets come back changeable. The result is copied instead when the isolate still has tasks pending or callbacks that C was given and hasn't released, or when it holds a constant, which belongs to the main isolate.
 
 Copies are deep: a list of structs copies every struct, and a struct holding a map copies the map. Sharing inside the value survives the copy. If the same object appears twice, the copy has one object that appears twice; cycles stay cycles:
 
@@ -485,7 +487,7 @@ fn main() {
 main ends
 ```
 
-- An isolate's memory is freed when it ends. A channel's memory is kept until the program ends.
+- An isolate's memory is freed when it ends, except what holds an `isolate.run` result, which joins the waiting isolate's heap. A channel is freed once no isolate can reach it any more, no receive waits on it and no message on its way holds it; a channel inside a message that is never received is kept until the program ends.
 - A pending `isolate.run` future keeps the main isolate's loop alive until the result arrives.
 
 ## How it works

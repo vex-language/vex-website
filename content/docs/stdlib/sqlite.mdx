@@ -205,6 +205,8 @@ A transaction's block can't `await`, so no other task runs inside it. To roll ba
 
 ## Errors
 
+`SqliteError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
+
 | Case | When |
 |---|---|
 | `cantOpen(message:)` | The file can't be opened or created |

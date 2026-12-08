@@ -190,9 +190,9 @@ error: encode needs T to be Codable, but T isn't
 | Vex | JSON written | JSON read |
 |---|---|---|
 | `int` | a whole number, `42` | a whole number only |
-| `float` | a number, always with a `.` or an exponent: `2.0`, `1e+21`; `nil`, infinity and NaN as `null` | any number |
+| `float` | a number, always with a `.` or an exponent: `2.0`, `1e+21`; infinity and NaN stop the program | any number in a float's range |
 | `bool` | `true` or `false` | `true` or `false` |
-| `string` | a string, with `"`, `\` and control characters escaped | a string, with every JSON escape, including `\u` pairs |
+| `string` | a string, with `"`, `\` and control characters escaped | a string, with every JSON escape, including `\u` pairs; half a pair reads as `�` |
 | `[T]` | an array | an array |
 | `[string: T]` | an object, keys in the map's order | an object |
 | `T?` | the value, or `null` for `nil` | `null` as `nil`, or a value |
@@ -240,13 +240,14 @@ Reading a struct follows these rules:
 - **Missing keys.** A key that isn't there takes the field's default. An optional field without a default, such as `note: string?`, becomes `nil`. A field with neither is an error: `age: missing`.
 - **`null`.** `null` is read only by optional fields. A non-optional field given `null` is an error, even when it has a default: `count: expected an int, found null`.
 - **Extra keys.** Keys that match no field are ignored, so newer JSON with more fields still reads.
+- **Key order.** Keys may come in any order. A key given twice keeps its last value.
 - **Key names.** Keys are the field names exactly as written. There is no renaming yet.
 
 ### Ints and floats
 
-An `int` reads only a whole number written without a `.` or an exponent, so `3.0` and `1e3` are errors for an `int` field. A `float` reads any number, whole numbers included. A whole number too large for an `int`, such as `12345678901234567890`, is read as a float.
+An `int` reads only a whole number written without a `.` or an exponent, so `3.0` and `1e3` are errors for an `int` field, and a number past the range of an `int`, such as `12345678901234567890`, is a `mismatch`: `number is out of range for int`. A `float` reads any number, whole numbers included, but one too large for a float, such as `1e400`, is a `mismatch` too, as in Swift's `JSONDecoder`; one too small reads as `0.0`. `-0` reads as `-0.0` into a `float`, keeping its sign, and as `0` into an `int`.
 
-JSON has no form for infinity or NaN, so a `float` that isn't finite is written as `null`. Reading that `null` back into a `float` fails; use `float?` for values that may not be finite.
+JSON has no spelling for infinity or NaN, so `encode` and `write` stop the program with an error when they meet one, instead of writing text that doesn't read back: `can't write nan as JSON: it isn't a finite number`. Check `isFinite` first when a value might not be.
 
 ```vex title="numbers.vx"
 import "vex:json"
@@ -267,25 +268,36 @@ fn main() throws {
         {"count": 3.0, "value": 2}
         """) catch e { println(e) }
     try json.decode<Reading>(r"""
-        {"count": 1e3, "value": 2}
+        {"count": 12345678901234567890, "value": 2}
         """) catch e { println(e) }
-
-    println(json.encode(Reading(count: 1, value: float.nan, limit: float.infinity)))
     try json.decode<Reading>(r"""
-        {"count": 1, "value": null}
+        {"count": 1, "value": 1e400}
         """) catch e { println(e) }
+    println(try json.decode<Reading>(r"""
+        {"count": -0, "value": -0, "limit": 1e-400}
+        """))
     println(json.encode([0.1, 100.0, 1e21, -0.0, 1.5e-7]))
+    let big = try json.parse("[1e400, 12345678901234567890]")
+    println(big.at(0)?.asFloat, big.at(1)?.asFloat)
+    println(try json.decode<[string]>(r"""
+        ["\ud83d!"]
+        """))
 }
 ```
 
 ```text title="Output"
 Reading(count: 3, value: 2.0, limit: nil)
 count: expected an int, found a float
-count: expected an int, found a float
-{"count":1,"value":null,"limit":null}
-value: expected a number, found null
+count: number is out of range for int
+value: number is out of range for float
+Reading(count: 0, value: -0.0, limit: 0.0)
 [0.1,100.0,1e+21,-0.0,1.5e-07]
+inf 1.2345678901234567e+19
+["�!"]
 ```
+
+- [`parse`](#parse) accepts a number too large for a float and keeps it as `number(inf)`, so a value the program skips doesn't fail; reading it into a `float` is the error above, and writing it stops the program.
+- A `\u` escape naming half of a UTF-16 surrogate pair without its other half, such as `"\ud83d"`, reads as U+FFFD (`�`), as in Go, so a string is always valid UTF-8.
 
 ## Typed JSON
 
@@ -356,6 +368,8 @@ Returns the value of type `T` that the JSON `text` describes.
 - **Returns:** A new value of type `T`.
 - **Errors:** Throws a [`JsonError`](#jsonerror): `syntax` when the text isn't valid JSON, and `mismatch` when it is valid but doesn't fit `T`.
 
+`decode` reads the text straight into the type, building no [`Json`](#json) value on the way, and `encode` writes into one buffer, so both allocate little more than their result. For speed, prefer `decode<T>(text)` to `fromJson<T>(parse(text))`, which builds the whole `Json` value first.
+
 `T` comes from where the result goes, or is written after the name:
 
 ```vex
@@ -382,6 +396,7 @@ error: decode can throw, so the call needs try
 ## JsonError
 
 ```vex
+@nonExhaustive
 pub enum JsonError {
     syntax(reason: string, line: int, column: int)
     mismatch(path: string, reason: string)
@@ -389,6 +404,8 @@ pub enum JsonError {
     pub fn toString() -> string
 }
 ```
+
+`JsonError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 Why JSON couldn't be read. [`decode`](#decode), [`parse`](#parse) and [`fromJson`](#fromjson) throw it.
 
@@ -412,6 +429,7 @@ fn load(text: string) {
         match e {
             syntax(reason, line, column) => println("not JSON ({line}:{column}): {reason}")
             mismatch(path, reason) => println("wrong shape at {path}: {reason}")
+            _ => println(e)
         }
         []
     }
@@ -766,7 +784,7 @@ Returns `value` as a [`Json`](#json) value, the same value whose text `encode` w
 pub fn fromJson<T: Codable>(json: Json) throws(JsonError) -> T
 ```
 
-Returns the value of type `T` that `json` describes, by the same rules as [`decode`](#decode).
+Returns the value of type `T` that `json` describes, by the same rules as [`decode`](#decode). For a whole document of a known type, `decode` is faster, since it builds no `Json` value.
 
 - **Parameters:** `json`, the value to read.
 - **Returns:** A new value of type `T`.

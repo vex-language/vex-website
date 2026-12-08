@@ -52,7 +52,7 @@ Runs `f` on a new isolate and returns a future of its result.
 - **Returns:** A `Future<T>` of the value `f` returns, or a `Future<T, E>` when `f` throws `E`. Await it in an async function, or pass it to `run(...)` from code that isn't async.
 - **Errors:** An error thrown by `f` fails the future, so `await` needs `try`. A runtime error inside `f`, such as an index out of range, stops the whole program as it would on the main isolate.
 
-When the isolate starts, every value the closure uses is copied into it, deeply. The result is copied back when `f` returns. Changes the closure makes to its copies never reach the caller:
+When the isolate starts, every value the closure uses is copied into it, deeply. Changes the closure makes to its copies never reach the caller:
 
 ```vex title="copies.vx"
 import "vex:isolate"
@@ -77,6 +77,8 @@ async fn main() {
 Job(id: 1, tags: ["a"])
 Job(id: 1, tags: ["a", "b"])
 ```
+
+Its result, or its error, comes back without a copy: the isolate ends with it, so the memory holding it is handed to the waiting isolate, which takes it in in time that doesn't grow with the result's size. The program sees what a copy would give: the result belongs to the caller alone, and frozen lists, maps and sets come back changeable. The result is copied instead when the isolate still has tasks pending or callbacks that C was given and hasn't released, or when it holds a constant, which belongs to the main isolate.
 
 Errors cross over like values:
 
@@ -238,7 +240,7 @@ primes below 200000: 17984
 
 ## Channels
 
-A `Channel<T>` carries messages of type `T` between isolates that keep running. Unlike other values, a channel is shared, not copied: every isolate that has it sees the same queue.
+A `Channel<T>` carries messages of type `T` between isolates that keep running. Unlike other values, a channel is shared, not copied: every isolate that has it sees the same queue. A channel is freed once no isolate can reach it any more, no receive waits on it and no message on its way holds it.
 
 ```text
 Channel<T>()                     // a new, empty channel

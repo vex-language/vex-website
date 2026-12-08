@@ -302,7 +302,7 @@ The exit code is 1. The `error:` line goes to standard error.
 
 ## Cancellation
 
-`f.cancel()` stops the task behind the future `f`. `f.isCancelled` tells whether that happened.
+`f.cancel()` stops the task behind the future `f`. `f.isCancelled` tells whether that happened, and `f.isDone` whether the future has settled in any way: with its value, with an error or cancelled, as Kotlin's `isCompleted` and Java's `isDone`.
 
 ```vex title="cancel.vx"
 import "vex:time"
@@ -338,10 +338,36 @@ true false
 
 `big` never prints `done`: it stops at the `await` it was waiting at, and the code after it never runs. Cancelling a future that is already done does nothing, so `small` stays done.
 
+`isDone` lets code that isn't async, such as a platform's run loop, see whether a result is ready without waiting:
+
+```vex title="done.vx"
+import "vex:time"
+
+async fn slow() -> int {
+    await time.sleep(20)
+    return 1
+}
+
+async fn main() {
+    let a = slow()
+    let b = slow()
+    println(a.isDone, b.isDone)
+    b.cancel()
+    println(a.isDone, b.isDone)
+    println(await a, a.isDone)
+}
+```
+
+```text title="Output"
+false false
+false true
+1 true
+```
+
 ### Where a task stops
 
 - A cancelled task stops at its next `await` that waits for a future or a timer. Code between two awaits always runs to the end, so a task never stops halfway through a statement.
-- The code after that `await` never runs, but the task's [deferred blocks](/docs/language/control-flow#defer) do, as Swift and Kotlin run `defer` and `finally`, so cleanup isn't skipped. An `await` inside a deferred block returns at once.
+- The code after that `await` never runs, but the task's [deferred blocks](/docs/language/control-flow#defer) do, as Swift and Kotlin run `defer` and `finally`, so cleanup isn't skipped. An `await` inside a deferred block returns at once; see [Awaiting in deferred blocks](#awaiting-in-deferred-blocks).
 - Work that never awaits runs to its end. A new task runs at once up to its first wait, so in the program below the loop is already finished when `cancel()` is called:
 
 ```vex title="cancel_late.vx"
@@ -398,6 +424,56 @@ disconnect
 true
 ```
 
+### Awaiting in deferred blocks
+
+A cancelled task's deferred blocks run without waiting, so cleanup can't hold the task up. An `await` inside them, or in the async functions they call:
+
+- gives the value of a future that has already finished, and of an async function that returns without waiting;
+- ends at once for a timer such as `time.sleep`, and for an `await` of a `Future<void>`;
+- otherwise, for a future still running or an async function that had to stop, has no value to give: it ends that deferred block, after the blocks deferred inside it, and the code goes on with the next one.
+
+A `for await` loop inside them ends.
+
+```vex title="defer_await.vx"
+import "vex:time"
+
+async fn flush() -> string {
+    return "flushed"                  // returns without waiting
+}
+
+async fn slowSave() -> string {
+    await time.sleep(1000)
+    return "saved"
+}
+
+async fn upload() {
+    defer {
+        println(await flush())        // gives its value
+        await time.sleep(1000)        // ends at once
+        println("closed")
+    }
+    defer {
+        println(await slowSave())     // no value yet: this block ends here
+        println("never")
+    }
+    await time.sleep(1000)
+}
+
+async fn main() {
+    let f = upload()
+    await time.sleep(10)
+    f.cancel()
+    await time.sleep(10)
+    println(f.isCancelled)
+}
+```
+
+```text title="Output"
+flushed
+closed
+true
+```
+
 ### Cancellation spreads
 
 Cancelling a task also cancels every task it started that is still running, and theirs in turn. A task waiting for a cancelled future stops too, so cancellation reaches the code that needed the result:
@@ -444,6 +520,68 @@ In code that isn't async, `run` of a cancelled future stops the program:
 error: run: the future was cancelled
  --> main.vx:9
 ```
+
+### Task scopes
+
+A task an async function starts is its child: cancelling the parent cancels it. A `TaskScope` owns tasks that should outlive the code that started them, as Kotlin's `CoroutineScope` does, such as a save that must finish even when the screen that asked for it goes away. `launch` starts a task in the scope and gives its future; `cancel()` stops every task of the scope at once.
+
+```vex title="scope.vx"
+import "vex:time"
+
+struct Saver {
+    let scope = TaskScope()
+
+    fn save(name: string, ms: int) -> Future<void> {
+        return scope.launch {
+            await time.sleep(ms)
+            println("saved {name}")
+        }
+    }
+}
+
+async fn handler(s: Saver) {
+    await s.save("cart", 20)
+    println("handler done")
+}
+
+async fn main() {
+    let s = Saver()
+    let h = handler(s)
+    s.save("prefs", 5)
+    h.cancel()                       // stops the handler, not the save
+    println(s.scope.taskCount)
+    await s.scope.join()
+    println(s.scope.taskCount, h.isCancelled)
+
+    s.save("late", 10)
+    s.scope.cancel()
+    await time.sleep(20)
+    println(s.scope.isCancelled, s.scope.taskCount)
+}
+```
+
+```text title="Output"
+2
+saved prefs
+saved cart
+0 true
+true 0
+```
+
+| Member | What it does |
+|---|---|
+| `scope.launch { ... }`, `scope.launch(f)` | Starts a task in the scope and gives its future. The block is async; it gives a `Future<T, Error>` when a `try` or `throw` can leave it. `f` is an async function without parameters |
+| `scope.cancel()` | Cancels each live task, oldest first; a later `launch` gives a cancelled future and never runs its block |
+| `scope.isCancelled` | Whether `cancel()` was called |
+| `await scope.join()` | Waits until the scope has no tasks left, including those launched while it waits; tests use `run(scope.join())` |
+| `scope.taskCount` | The number of tasks of the scope that haven't finished |
+
+- `launch` works from async code and plain code alike, and the task runs at once until it first waits, as a call of an async function without `await` does.
+- A launched task isn't a child of the task that launched it: cancelling that task doesn't reach it, and the launcher may finish first. A task the launched one starts is its child, as usual; if it is still running when its parent ends, it joins the scope.
+- Cancelled tasks stop at their next `await` and run their deferred blocks, as with `f.cancel()`.
+- An error a task doesn't catch stays in its future and doesn't cancel the others.
+- A task of the scope, or a task one of them started, can't call `join()`, since it would wait for itself: that stops the program with an error.
+- The scope allocates nothing per task. A scope belongs to its isolate, so isolates and channels can't carry one.
 
 ### Futures without a task
 
@@ -622,7 +760,7 @@ async fn main() {
 - A stream has no index, so `for await i, x in s` is an error.
 - `for await` needs a `Stream<T>`. A list, map or range takes a plain `for`, and a controller is read through its `stream` member.
 
-**Leaving the loop early stops the stream.** A `break`, a `return` or an error out of the loop body stops a stream function at its next `yield` or `await`, and the code after that point never runs, though its deferred blocks do. A stopped stream stays ended, so a later loop over it gets no values:
+**Leaving the loop early stops the stream.** A `break`, a `return` or an error out of the loop body stops a stream function at its next `yield` or `await`, and the code after that point never runs, though its deferred blocks do, before the code after the loop, as a generator's do. A stopped stream stays ended, so a later loop over it gets no values:
 
 ```vex title="stop.vx"
 async fn naturals() -> Stream<int> {
@@ -1263,7 +1401,14 @@ A program normally runs its own loop after `main`. A host program with its own r
 int64_t vex_poll(void);
 ```
 
-It runs every task that is ready and every timer that is due, then returns the number of milliseconds until the next timer, or `-1` when nothing is pending. While only other isolates can wake the loop, it returns `10`, asking to be called again soon. It must be called on the thread that runs the Vex program. See [C interop](/docs/projects/c-interop).
+It runs every task that is ready and every timer that is due, then returns the number of milliseconds until the next timer, or `-1` when nothing is pending. While only other isolates can wake the loop, it returns `10`, asking to be called again soon. It must be called on the thread that runs the Vex program.
+
+- It must be called from the run loop, never from C that async code called: that stops the program with `vex_poll called from async code; call it from the platform's run loop`, since a task can't run the loop it is part of.
+- `vex_poll_until(deadline_ns)` is `vex_poll` for a host that runs Vex once a frame: it stops between tasks once `vex_now_ns()` reaches the deadline, so a burst of ready tasks can't overrun the frame.
+- Instead of polling on a timer, a host can sleep on the descriptor `vex_wake_fd()` returns, which becomes readable whenever there is work.
+- Apps build the program as a library with `vex build --archive` or `--shared`, which a host starts with `vex_start()` and can end with `vex_stop()`.
+
+See [Libraries for a host app](/docs/projects/c-interop#libraries-for-a-host-app) for the whole host API.
 
 ## Under the hood
 
@@ -1289,7 +1434,7 @@ It runs every task that is ready and every timer that is due, then returns the n
 - An async function can't be used where a plain function is expected: `expected fn() -> int, found async fn() -> int`. The other way round works.
 - A struct method that implements an async interface method must be async: `'find' must be async, since it implements Store`.
 - `extern fn` and `export fn` can't be async.
-- `cancel()` takes no arguments, and `isCancelled` is a property: `f.isCancelled()` gives `isCancelled is a property, not a method`.
+- `cancel()` takes no arguments, and `isCancelled` and `isDone` are properties: `f.isCancelled()` gives `isCancelled is a property, not a method`.
 - `time.timeout` takes a future and an `int`: `time.timeout(5, 10)` gives `time.timeout needs a future, found int`, and a future of an optional gives `time.timeout gives nil when the time runs out, so the future's value can't be optional itself`.
 - `await` needs a future or a call of an async function: `await 5` gives `await needs a future or a call of an async function, found int`. A stream gives `await waits for one value, but a stream gives many`.
 - `Future` needs its value type: a bare `Future` is `Future needs a type argument`. The error type must be `Error` or an enum: `Future<int, int>` gives `a future fails with Error or an enum, found int`.

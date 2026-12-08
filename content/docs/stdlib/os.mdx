@@ -1,9 +1,9 @@
 ---
 title: vex:os
-description: API reference for vex:os, which reads command-line arguments and environment variables, finds the working folder, exits, runs shell commands, writes to standard output and error, names the system the program is built for, and tells debug builds from release builds.
+description: API reference for vex:os, which reads command-line arguments and environment variables, finds the working folder, exits, runs shell commands, writes to standard output and error, catches signals, hooks fatal errors, names the system the program is built for, and tells debug builds from release builds.
 ---
 
-`vex:os` gives a program access to its surroundings: the arguments it was started with, environment variables, the folder it runs in, its exit status, other programs it can start through the shell, its standard output and error streams, and the system it is built for.
+`vex:os` gives a program access to its surroundings: the arguments it was started with, environment variables, the folder it runs in, its exit status, other programs it can start through the shell, its standard output and error streams, the signals that ask it to stop, the runtime errors that stop it, and the system it is built for. To start programs without a shell and talk to them while they run, use [`vex:process`](/docs/stdlib/process).
 
 ```vex title="greet.vx"
 import "vex:os"
@@ -42,9 +42,13 @@ Hi, Ann
 | | [`output(command)`](#output) | Runs a shell command; returns what it printed; throws |
 | Streams | [`stdout`](#stdout-and-stderr) | Standard output, an `os.Writer` |
 | | [`stderr`](#stdout-and-stderr) | Standard error, an `os.Writer` |
+| Signals | [`onSignal(signal, handler)`](#onsignal) | Runs a handler on Ctrl-C and other signals |
+| | [`signals(signal)`](#signals-1) | The signals as a `Stream<os.Signal>` |
+| Fatal errors | [`onFatalError(hook)`](#onfatalerror) | Adds a hook that runs when a runtime error stops the program |
 | System | [`target`](#target) | The operating system the program is built for, an `os.Target` |
 | | [`arch`](#arch) | The processor architecture the program is built for, an `os.Arch` |
 | | [`isDebug`](#isdebug) | Whether this is a development build, a `bool` |
+| | [`isSimulator`](#issimulator) | Whether the program is built for the iOS Simulator, a `bool` |
 
 Functions marked "throws" need `try`, `try?` or `try ... catch`. They throw a plain `Error` whose message names what failed and the reason the system gave.
 
@@ -222,7 +226,7 @@ Runs `command` with the shell and returns its exit status. The command shares th
 - **Returns:** The command's exit status, 0 to 255. A command stopped by a signal gives 128 plus the signal number, the same convention shells use. A command that doesn't exist gives 127, the status the shell reports.
 - **Errors:** Throws `can't run '<command>': <reason>` only if the shell itself can't be started. A command that runs and fails is not an error: check the status.
 
-`run` waits for the command to finish, and it blocks the whole isolate meanwhile, including other async tasks.
+`run` waits for the command to finish, and it blocks the whole isolate meanwhile, including other async tasks. [`process.start`](/docs/stdlib/process) waits on the event loop instead.
 
 ### output
 
@@ -269,6 +273,8 @@ nil
 
 Use `lines()` or `trim()` on the result of `output` to drop the final line ending, as in `try os.output("git rev-parse HEAD").trim()`.
 
+iOS apps can't start other programs, so `run` and `output` throw there.
+
 On Windows the commands run with `cmd` rather than `sh`, so shell syntax differs, and `output` gives its lines ending in `\n` rather than `\r\n`. Arguments, environment variables, file names and console output are UTF-8 on Windows too. Setting a variable to `""` with `setEnv` keeps it, empty, for the program and the commands it runs.
 
 ## Streams
@@ -289,7 +295,7 @@ pub let stderr: Writer
 The program's standard output and standard error, as values that can be stored and passed around.
 
 - `write(text)` writes the text as it is; `writeln(text)` adds a line break, and with no argument writes only the line break.
-- `flush()` sends text waiting in a buffer on to the terminal or file. Standard output is buffered and flushed at the latest when the program ends; standard error isn't buffered.
+- `flush()` sends text waiting in a buffer on to the terminal or file. Standard output passes each line on when it ends, to a terminal or a pipe alike, so `vex run app.vx | tee log` shows progress as it happens; into a regular file it is fully buffered, which is many times faster. Everything is written by the time the program exits, so `flush()` is only needed for a line not yet ended, such as a prompt. Standard error isn't buffered.
 - **Errors:** None.
 
 `os.stdout.write` writes where `print` does, and `os.stderr.write` where [`eprint`](/docs/stdlib/built-ins#eprint-and-eprintln) does. Writing to standard error flushes standard output first, so the two keep their order in a terminal. Messages about problems belong on standard error: a user who sends the output to a file or another program still sees them, and the output stays clean.
@@ -325,15 +331,137 @@ copying... 3 of 4 files copied
 
 With standard error sent to a file, only the regular output reaches the terminal, and `errors.txt` holds the warning.
 
+## Signals
+
+`onSignal` and `signals` let a program catch the signals that ask it to stop, to save its work or close connections first.
+
+```vex
+pub enum Signal {
+    interrupt, terminate, hangup
+}
+```
+
+`os.Signal` is `interrupt` (SIGINT, Ctrl-C), `terminate` (SIGTERM, which `kill`, service managers and container runtimes send) or `hangup` (SIGHUP, the terminal closing). It is `@nonExhaustive`, so a `match` on it ends with `_`.
+
+### onSignal
+
+```vex
+pub fn onSignal(signal: Signal, handler: fn())
+```
+
+Runs `handler` each time the signal comes, in place of the default, which ends the program.
+
+```vex title="save.vx"
+import "vex:os"
+import "vex:time"
+
+async fn main() {
+    os.onSignal(.interrupt) {               // Ctrl-C
+        println("saving")
+        save()
+        os.exit(0)
+    }
+    await time.sleep(60_000)
+}
+```
+
+- Handlers run as tasks on the main isolate's event loop, never inside the system's signal handler, so they can print, write files and start async work like any other code. They run when the loop does: while the program awaits, or as soon as the code running now gives way.
+- With several handlers for one signal, every one runs, the newest first, each in its own task.
+- Once a handler is registered for a signal, the signal no longer ends the program, which keeps running until it ends itself: by `os.exit`, or by `main` and its tasks finishing. A handler doesn't keep the program running. Signals without a handler keep their default.
+
+### signals
+
+```vex
+pub fn signals(signal: Signal) -> Stream<Signal>
+```
+
+Gives each signal from the call on as a stream for `for await`. A task reading it keeps the program running:
+
+```vex
+async fn serve() {
+    for await _ in os.signals(.terminate) { // kill, systemd, Docker
+        server.close()
+        break
+    }
+}
+```
+
+The signal stays caught after the loop is left; signals that come while nothing reads wait for the next read.
+
+- Only the main isolate catches signals: calling `onSignal` or `signals` in another isolate stops the program with an error saying so, and so does calling them in a library, whose host app owns the process's signals. Programs for microcontrollers fail to build, as they have no signals.
+- On Windows `interrupt` is Ctrl-C or Ctrl-Break in the console and `terminate` is closing the console window; Windows ends the program a few seconds after a close whatever the handler does, so it should be quick. `hangup` never comes on Windows.
+- Children started with [`vex:process`](/docs/stdlib/process) begin with the default for every signal.
+
+## Fatal errors
+
+### onFatalError
+
+```vex
+pub struct FatalError {
+    pub let message: string
+    pub let file: string
+    pub let line: int
+    pub let frames: [StackFrame]
+}
+
+pub struct StackFrame {
+    pub let function: string
+    pub let file: string
+    pub let line: int
+}
+
+pub fn onFatalError(hook: fn(FatalError))
+```
+
+Adds a function the runtime calls once when a runtime error is about to stop the program, as Flutter's `FlutterError.onError` or a crash reporter's handler, to log the error or send it somewhere. The hooks run before the usual message:
+
+```vex title="hook.vx"
+import "vex:os"
+
+fn main() {
+    os.onFatalError { e in
+        println("first hook: {e.message} at {e.file}:{e.line}")
+    }
+    os.onFatalError { e in
+        println("second hook, {e.frames.len > 0}")
+    }
+    let xs = [1, 2, 3]
+    println(xs[5])
+}
+```
+
+```text title="Output"
+second hook, true
+first hook: index 5 is out of range for a list of length 3 at hook.vx:11
+error: index 5 is out of range for a list of length 3
+ --> hook.vx:11
+```
+
+- `message` is the text after `error: `, `file` and `line` where the error happened, and `frames` the calls that led there, innermost first, each with `function` (named as in stack traces, such as `Cart.add`), `file` and `line`.
+- It runs for every [runtime error](/docs/tools/runtime-errors), for an error thrown out of `main`, for running out of memory or stack, and for a crash in C code that the runtime catches.
+- Each call adds a hook, so a library's hook and the app's both run: all of the isolate's hooks run, newest first, each once, all with the first error.
+- The program then exits with the status it would have had without hooks, whatever the hooks do. Calling `os.exit` in one, or a runtime error inside it, ends that hook there; the hooks left still run.
+- Each isolate has its own hooks, registered by its own code. While the hooks run, the collector doesn't, so a hook should do little: write a log line, flush a file, or set a flag for the next start.
+- Tests marked `@expectFatal` don't run the hooks.
+
+What the hook gets depends on the build:
+
+| Build | `file` and `line` | `frames` |
+|---|---|---|
+| `vex run`, `vex test`, `vex build --debug` or `--traces` | Where the error happened | The calls that led there |
+| Plain `vex build` | Where the error happened, except for an error thrown out of `main` | Empty |
+| Any, for a crash, running out of memory or stack | `""` and 0 | As above; the innermost frame shows the line of the last call it made |
+
 ## System
 
-`target`, `arch` and `isDebug` are constants, not functions: write `os.target` without `()`. Their values are known when the program is compiled, so an `if` or `match` that tests them compiles only the branch for that system. See [Platform conditionals](#platform-conditionals).
+`target`, `arch`, `isDebug` and `isSimulator` are constants, not functions: write `os.target` without `()`. Their values are known when the program is compiled, so an `if` or `match` that tests them compiles only the branch for that system. See [Platform conditionals](#platform-conditionals).
 
 ### target
 
 ```vex
+@nonExhaustive
 pub enum Target {
-    macos, linux, windows
+    macos, linux, windows, ios, android, none
 }
 
 pub const target: Target
@@ -341,14 +469,15 @@ pub const target: Target
 
 The operating system the program is built for.
 
-- **Value:** `.macos`, `.linux` or `.windows`, or `.none` in a [microcontroller build](/docs/tools/microcontrollers). The `none` case exists only in those builds, so a `match` in other programs needs no case for it.
+- **Value:** `.macos`, `.linux` or `.windows`; `.ios` or `.android` in a build for those systems (see [Cross builds](/docs/tools/cross-builds)); `.none` in a [microcontroller build](/docs/tools/microcontrollers).
 - **Errors:** None. Assigning to it is a compile error: `can't change constant 'target'`.
 
 ### arch
 
 ```vex
+@nonExhaustive
 pub enum Arch {
-    arm64, x64, armv7
+    arm64, x64, armv7, armv6m
 }
 
 pub const arch: Arch
@@ -356,7 +485,7 @@ pub const arch: Arch
 
 The processor architecture the program is built for.
 
-- **Value:** `.arm64`, `.x64`, or `.armv7` for 32-bit ARM, which only a [cross build](/docs/tools/cross-builds#32-bit-arm) produces. A [microcontroller build](/docs/tools/microcontrollers) adds `.armv6m`, which exists only there.
+- **Value:** `.arm64`, `.x64`, or `.armv7` for 32-bit ARM, which only a [cross build](/docs/tools/cross-builds#32-bit-arm) produces, or `.armv6m` in a [microcontroller build](/docs/tools/microcontrollers).
 - **Errors:** None.
 
 The program is built for the system the compiler runs on, so these name the machine that ran `vex run` or `vex build`, unless `vex build --target` names another system: then they name the target, so `vex build --target linux-arm64` on a Mac gives `.linux` and `.arm64`. See [Cross builds](/docs/tools/cross-builds).
@@ -370,6 +499,7 @@ fn main() {
         macos => "a Mac"
         linux => "Linux"
         windows => "Windows"
+        _ => "another system"
     }
     let bits = if os.arch == .arm64 { "ARM" } else { "x86" }
     println("built for {name} on {bits}")
@@ -385,7 +515,7 @@ built for a Mac on ARM
 
 On Linux on an Intel or AMD processor, it prints `Target.linux Arch.x64` and `built for Linux on x86`.
 
-`os.Target` and `os.Arch` are ordinary enums whose cases carry no values. They compare with `==`, work in `match`, and can be stored: `let t: os.Target = os.target`. Comparing them with anything else is a compile error, such as `can't compare os.Target with string` for `os.target == "macos"`.
+`os.Target` and `os.Arch` are enums whose cases carry no values. Both are `@nonExhaustive`, since new systems will come, so a `match` on them ends with a `_` arm. They compare with `==` and can be stored: `let t: os.Target = os.target`. Comparing them with anything else is a compile error, such as `can't compare os.Target with string` for `os.target == "macos"`.
 
 ### isDebug
 
@@ -395,7 +525,7 @@ pub const isDebug: bool
 
 Whether the program is a development build, as Dart's `kDebugMode`.
 
-- **Value:** `true` in `vex run`, `vex test` and `vex build --debug`; `false` in other builds, `--traces` and `--sanitize` included.
+- **Value:** `true` in `vex run`, `vex test` and `vex build --debug`; `false` in other builds, `--traces` and `--sanitize` included, and in `vex test --release`.
 - **Errors:** None.
 
 Code for development, such as extra checks and logging, goes in `if os.isDebug { ... }`, `if os.isDebug && verbose { ... }` or `guard !os.isDebug else { ... }`. Like the other constants it is decided when the program is compiled, so a release build carries none of that code, though it is still type-checked (see [Platform conditionals](#platform-conditionals)):
@@ -421,6 +551,14 @@ debug build: checking 3 items
 ```
 
 That is `vex run debug.vx`. A program built with plain `vex build debug.vx` prints only `[1, 2, 3]`.
+
+### isSimulator
+
+```vex
+pub const isSimulator: bool
+```
+
+`true` in a build for the iOS Simulator (`--target ios-sim-arm64` or `ios-sim-x64`) and `false` in every other.
 
 ### Platform conditionals
 
@@ -469,8 +607,8 @@ not Windows
     |                      ^^^^^^^^^^^^^^^^^^ parse it with int(...)
   ```
 
-- A `match` on `os.target` must handle every system, or have a `_` arm: `match doesn't handle 'windows'`.
-- C code that only one system has goes in the [`[c.macos]`, `[c.linux]` or `[c.windows]`](/docs/projects/c-interop#c-code-for-one-system) section of `package.toml`.
+- A `match` on `os.target` needs a `_` arm, since `os.Target` is `@nonExhaustive`: without one, `match doesn't handle 'ios', 'android' and 'none'`.
+- C code that only one system has goes in the [`[c.macos]`, `[c.linux]` or `[c.windows]`](/docs/projects/c-interop#c-code-for-one-system) section of `package.toml`, and `[c.ios]` and `[c.android]` for those systems.
 
 ## See also
 

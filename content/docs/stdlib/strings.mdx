@@ -1,9 +1,9 @@
 ---
 title: vex:strings
-description: API reference for vex:strings, which repeats, joins and pads strings.
+description: API reference for vex:strings, which repeats, joins and pads strings, and percent-encodes and decodes them for URLs and forms.
 ---
 
-`vex:strings` builds and pads strings. It has four functions: `repeat`, `join`, `padLeft` and `padRight`. Each is also a built-in member that needs no import: `s.repeat(n)`, `parts.join(separator)`, `s.padStart(width, with: fill)` and `s.padEnd(width, with: fill)`, and the module's functions call them. Everything else you do with text, such as searching, splitting, replacing and trimming, is a built-in member of `string` and needs no import; see [String members](/docs/stdlib/built-ins#string-members).
+`vex:strings` builds and pads strings, and percent-encodes them. `repeat`, `join`, `padLeft` and `padRight` are each also a built-in member that needs no import: `s.repeat(n)`, `parts.join(separator)`, `s.padStart(width, with: fill)` and `s.padEnd(width, with: fill)`, and the module's functions call them. `percentEncode` and `percentDecode` turn text into the `%XX` form URLs use and back. Everything else you do with text, such as searching, splitting, replacing and trimming, is a built-in member of `string` and needs no import; see [String members](/docs/stdlib/built-ins#string-members).
 
 ```vex title="table.vx"
 import "vex:strings"
@@ -36,6 +36,8 @@ Widths count Unicode code points, the same way `string.len` does.
 | [`join(parts, separator)`](#join) | The parts with the separator between them |
 | [`padLeft(s, width, fill)`](#padleft) | `s` with fill added in front up to `width` |
 | [`padRight(s, width, fill)`](#padright) | `s` with fill added after it up to `width` |
+| [`percentEncode(s, component, form)`](#percentencode) | `s` with bytes URLs can't hold written as `%XX` |
+| [`percentDecode(s, form)`](#percentdecode) | `s` with its `%XX` escapes decoded; throws |
 
 ## repeat
 
@@ -151,6 +153,54 @@ fn main() {
 ```
 
 Padding counts code points, not how wide characters look on screen, so East Asian characters and emoji may not line up in a terminal.
+
+## percentEncode
+
+```vex
+pub fn percentEncode(s: string, component: bool = true, form: bool = false) -> string
+```
+
+Returns `s` percent-encoded as RFC 3986 says, each byte of its UTF-8 written as `%XX` with upper-case hex digits.
+
+- **component:** `true`, the default, is for a value inside a path segment or a query: only letters, digits and `-._~` stay as they are. `false` is for a whole URL: the delimiters `:/?#[]@!$&'()*+,;=` stay too. `%` is always encoded, so text that is already encoded is encoded again.
+- **form:** `true` encodes as HTML forms send `application/x-www-form-urlencoded` data: a space becomes `+` and `+` becomes `%2B`.
+- **Errors:** None.
+
+## percentDecode
+
+```vex
+pub fn percentDecode(s: string, form: bool = false) throws -> string
+```
+
+Returns `s` with its `%XX` escapes decoded.
+
+- **form:** `+` stays a `+`, as RFC 3986 says, unless `form` is `true`, which reads it as a space, as in a query sent by an HTML form.
+- **Errors:** Throws when a `%` isn't followed by two hex digits, or when the decoded bytes aren't UTF-8.
+
+```vex title="percent.vx"
+import "vex:strings"
+
+fn main() throws {
+    println(strings.percentEncode("a b/c?d=é"))
+    println(strings.percentEncode("https://x.com/a b?q=1", component: false))
+    println(strings.percentEncode("two words", form: true))
+    println(try strings.percentDecode("a%20b+c"))
+    println(try strings.percentDecode("a%20b+c", form: true))
+    let bad = try? strings.percentDecode("100%")
+    println(bad)
+}
+```
+
+```text title="Output"
+a%20b%2Fc%3Fd%3D%C3%A9
+https://x.com/a%20b?q=1
+two+words
+a b+c
+a b c
+nil
+```
+
+[`vex:http`](/docs/stdlib/http) uses the same encoding for URLs and queries.
 
 ## See also
 
