@@ -13,6 +13,10 @@ npm run build    # build the static site into out/
 npm start        # serve the built site
 ```
 
+## Installers
+
+`public/install.sh` and `public/install.ps1` install plain Vex. The Vex UI site serves the same files with the product line switched: `tools/installer-for.sh ui <out-dir>` writes those copies.
+
 ## Content from the language repository
 
 Some content is generated from a checkout of [vex-lang](https://github.com/vex-language/vex-lang), found at `../VEX` or at `VEX_LANG_DIR`. The generated files are committed, so building the site doesn't need the checkout.

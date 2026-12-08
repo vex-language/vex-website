@@ -2,10 +2,10 @@ name: Install scripts
 
 on:
   pull_request:
-    paths: ['public/install.sh', 'public/install.ps1', '.github/workflows/install.yml']
+    paths: ['public/install.sh', 'public/install.ps1', 'tools/installer-for.sh', '.github/workflows/install.yml']
   push:
     branches: [main]
-    paths: ['public/install.sh', 'public/install.ps1', '.github/workflows/install.yml']
+    paths: ['public/install.sh', 'public/install.ps1', 'tools/installer-for.sh', '.github/workflows/install.yml']
   workflow_dispatch:
 
 jobs:
@@ -31,6 +31,45 @@ jobs:
           test "$(./hello)" = "Hello, world!"
       - name: PATH line is written once
         run: test "$(cat ~/.bashrc ~/.bash_profile ~/.zshrc ~/.profile 2>/dev/null | grep -c 'sdk/vex-sdk/bin')" = 1
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the scripts
+        run: |
+          sh -n public/install.sh
+          shellcheck public/install.sh tools/installer-for.sh
+      - name: Make the ui copies
+        run: |
+          tools/installer-for.sh ui "$RUNNER_TEMP/ui"
+          grep -q '^product=ui #' "$RUNNER_TEMP/ui/install.sh"
+          grep -q "product = 'ui' #" "$RUNNER_TEMP/ui/install.ps1"
+          tools/installer-for.sh vex "$RUNNER_TEMP/vex"
+          cmp public/install.sh "$RUNNER_TEMP/vex/install.sh"
+          cmp public/install.ps1 "$RUNNER_TEMP/vex/install.ps1"
+      - name: Install Vex UI from a fake release
+        run: |
+          r="$RUNNER_TEMP/rel"
+          for kind in good bad; do
+            mkdir -p "$r/$kind" "$RUNNER_TEMP/s-$kind/vex-sdk/bin"
+            printf '#!/bin/sh\necho "vex 0.9.0"\n' > "$RUNNER_TEMP/s-$kind/vex-sdk/bin/vex"
+            chmod +x "$RUNNER_TEMP/s-$kind/vex-sdk/bin/vex"
+          done
+          mkdir -p "$RUNNER_TEMP/s-good/vex-sdk/extensions/ui"
+          touch "$RUNNER_TEMP/s-good/vex-sdk/extensions/ui/extension.toml"
+          for kind in good bad; do
+            tar -cJf "$r/$kind/vex-ui-0.9.0-linux-x64.tar.xz" -C "$RUNNER_TEMP/s-$kind" vex-sdk
+            (cd "$r/$kind" && sha256sum *.tar.xz > SHA256SUMS)
+          done
+          (cd "$r" && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          export VEX_HOME="$RUNNER_TEMP/home" VEX_NO_PATH=1 VEX_UI_VERSION=0.9.0
+          VEX_TEST_BASE_URL=http://localhost:8765/good sh "$RUNNER_TEMP/ui/install.sh"
+          test -f "$VEX_HOME/vex-sdk/extensions/ui/extension.toml"
+          if VEX_HOME="$RUNNER_TEMP/home2" VEX_TEST_BASE_URL=http://localhost:8765/bad sh "$RUNNER_TEMP/ui/install.sh"; then
+            echo "an archive without the ui extension was accepted"; exit 1
+          fi
 
   windows:
     strategy:
