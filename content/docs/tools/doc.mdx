@@ -79,6 +79,9 @@ Wrote the documentation of 1 module to doc/index.html
 
 - `vex doc` documents the `pub` declarations of the project's modules: what other modules can use. A root module without any `pub` declaration, such as a program of one file, has all its declarations documented.
 - Signatures are shown without bodies, and constants with their values: `fn total(shapes: [Circle]) -> float`, `const limit = 10`. Sealed interfaces, raw values of enums and extension types are shown as declared.
+- `internal` declarations, fields and parameters are left out, since only the package itself can use them: `pub fn id(key: string, internal at: SourceLocation = #callerLocation)` is shown as `fn id(key: string) -> string`.
+- A package's root module lists the declarations it [exports](/docs/projects/packages) on its own page, as if it declared them, and the modules under `lib/src`, which other packages can't import, get no pages.
+- Attributes that change how a declaration may be used are part of its signature: `@nonExhaustive enum TitleDisplay`, `@valueStruct struct Size`, and a field the constructor takes in every module as `pub(init) held: int`.
 - The pages are plain HTML and CSS, with no scripts and nothing loaded from elsewhere, so they can be opened from disk or served from any static host. They follow the system's light or dark appearance.
 
 ## Reading docs in the terminal

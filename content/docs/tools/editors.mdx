@@ -7,15 +7,21 @@ description: The Vex extension for VS Code, the vex lsp language server, what it
 
 ## VS Code
 
-The Vex extension for VS Code adds everything below with no setup:
+The Vex extension for VS Code, version 0.2.0, adds everything below with no setup. It is a thin client of the `vex` command: the compiler, language server, formatter, debug adapter and test runner are the ones your builds and CI use.
 
-- Highlighting of `.vx` files, including `{interpolation}` in strings, multi-line and raw strings, and `///` doc comments with `[references]`.
-- The language server, `vex lsp`, with format on save turned on for Vex files.
-- A **Run** button in the editor title, which runs the file's project, or the file when it has no `package.toml`, with `vex run`.
+- Highlighting of `.vx` files, including `{interpolation}` in strings, multi-line and raw strings, and `///` doc comments with `[references]`, and of `vex` code blocks in Markdown.
+- The language server, `vex lsp`, with format on save turned on for Vex files, semantic highlighting, inlay hints for inferred types, highlights of the name under the cursor and **Go to Symbol in Workspace**.
+- The Outline view, breadcrumbs and **Go to Symbol in Editor** for types, members, functions, constants and tests.
+- **Run** and **Debug** links above `fn main`, **Run Test** and **Debug Test** links above each test, and a **Run** button in the editor title, which runs the file's project, or the file when it has no `package.toml`, with `vex run`.
 - A **Debug** button, and F5, which debug the file with [`vex dap`](/docs/tools/debugging#in-an-editor-vex-dap): breakpoints by `.vx` line, stepping, and variables shown as Vex values.
-- Tasks for `vex build`, `vex run` and `vex test` (**Terminal > Run Task**), with compiler errors in the Problems view.
-- A test explorer that lists the `test "name" { }` blocks of the workspace and runs a file's tests, or a single test, with `vex test`.
-- Snippets for `fn`, `struct`, `enum`, `interface`, `match`, `test`, `async fn`, `if let`, `guard`, `extern fn`, `extern struct` and more.
+- A run target in the status bar: this computer, or a board over SSH picked with **Select Run Target**, which runs through [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board). The status bar also shows the Vex version and opens a list of commands.
+- Commands for building (debug, release, or for another system), checking, running with arguments, running the project's tests, formatting the project, writing documentation, creating a project, adding and getting dependencies, `vex doctor`, the REPL, deploying to a board, showing the generated C and binding a C header.
+- Tasks for `vex build`, `vex run`, `vex test`, `vex check`, `vex fmt`, `vex doc`, `vex get`, `vex doctor` and `vex deploy` (**Terminal > Run Task**), with compiler errors in the Problems view.
+- The Testing view, which lists the `test "name" { }` blocks of the workspace and runs or debugs a file's tests, or a single test, through the project, so a test file sees the rest of its module.
+- 72 snippets, a getting-started walkthrough (**Welcome: Open Walkthrough...**, then **Get Started with Vex**), context menu entries and keyboard shortcuts.
+- Workspace Trust: nothing runs `vex` in an untrusted folder.
+
+A project whose `package.toml` has an `[app]` section, or with `ios` or `android` folders beside it, is an app. When a separate Vex UI extension (`vex-language.vex-ui`) is installed, it runs and debugs such projects on a device, so this extension hides its run target and the Run and Debug links above `fn main` for them; test links and the Testing view stay.
 
 ### Installing it
 
@@ -25,18 +31,25 @@ The extension isn't on the Marketplace yet. Build it from the `editors/vscode` f
 cd editors/vscode
 npm install
 npm run package
-code --install-extension vex-0.1.0.vsix
+code --install-extension vex-0.2.0.vsix
 ```
 
-It needs VS Code 1.91 or later, and `vex` on the `PATH`, or the `vex.path` setting.
+It needs VS Code 1.91 or later. It finds `vex` on the `PATH` and in the folders installers use (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.vex/bin`, `~/.local/bin`), even when the editor wasn't started from a shell; otherwise set `vex.path`.
 
 ### Settings
 
 | Setting | Default | What it does |
 |---|---|---|
-| `vex.path` | `""` | The `vex` executable; when empty, `vex` is looked up on the `PATH` |
+| `vex.path` | `""` | The `vex` executable, or the folder of the Vex SDK; when empty, `vex` is looked up on the `PATH` and in the folders installers use |
+| `vex.env` | `{}` | Environment variables for `vex`, such as `CC`, `VEX_CFLAGS` or `VEX_SYSROOT_LINUX_ARM64` |
 | `vex.server.enabled` | `true` | Starts the language server |
+| `vex.trace.server` | `"off"` | Logs the messages between the editor and the language server: `off`, `messages` or `verbose` |
+| `vex.codeLens.enabled` | `true` | Shows **Run** and **Debug** above `fn main`, and **Run Test** above each test |
+| `vex.build.mode` | `"release"` | How **Build**, **Run** and the tests compile: `release` or `debug` |
+| `vex.build.target` | `""` | The system **Build** builds for, as `vex build --target`; empty for this system |
+| `vex.build.sanitizers` | `[]` | Sanitizers for **Build**, **Run** and the tests, as `--sanitize` |
 | `vex.test.enabled` | `true` | Lists tests in the Testing view |
+| `vex.test.timeout` | `30` | The seconds after which a running test fails, as `vex test -timeout` |
 
 The extension turns on `editor.formatOnSave` for Vex files. To turn it off, set it to `false` under `"[vex]"` in your settings:
 
@@ -112,10 +125,14 @@ Debugging a test from the test runner, rerunning a single test from the tree, an
 | Go to definition | The declaration of a name, in your project, its packages or the standard library |
 | Find references | Every use of a name across the project |
 | Rename | A name and every use of it, across the project |
-| Completion | Local names, members after `.`, module names and `vex:` imports |
+| Completion | Local names, members after `.`, module names, the names imports give without a prefix, and `vex:` imports |
 | Signature help | The parameters of the call you are typing |
 | Quick fixes | The compiler's hints as edits, such as `did you mean 'count'?` |
 | Formatting | The document formatted as [`vex fmt`](/docs/tools/formatting) would, so the editor can format on save |
+| Symbols | The file's types, members, functions, constants and tests for an outline, and every project's declarations for a workspace search |
+| Highlights | Every use of the name under the cursor |
+| Semantic highlighting | Each name coloured by what it is: a parameter, a property, an enum case, a type parameter, a constant |
+| Inlay hints | The type of a variable declared without one, such as `let page: string = fetch(url)`, except where the value says it |
 
 A file inside a folder with a `package.toml` is checked with its whole project, its modules and its packages, as `vex check` would. Any other `.vx` file is checked on its own, like a single file given to `vex run`.
 

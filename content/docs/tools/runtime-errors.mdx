@@ -1,6 +1,6 @@
 ---
 title: Runtime errors
-description: Every error the Vex runtime can stop a program with, what each message looks like, which line it points to, the stack traces that list the calls leading to it, the exit status, and how runtime errors show up in tests and sanitizer builds.
+description: Every error the Vex runtime can stop a program with, what each message looks like, which line it points to, the stack traces that list the calls leading to it, the fatal error hook, the exit status, and how runtime errors show up in tests and sanitizer builds.
 ---
 
 Some mistakes can only be found while the program runs: an index past the end of a list, a division by zero, text that isn't a number. Vex checks for these and stops the program with a clear message instead of carrying on with a wrong value or crashing. This page lists every runtime error the runtime can raise.
@@ -215,13 +215,45 @@ fn main() {
 ```
 
 ```text title="Output"
-error: can't change a constant list; change a copy made with .copy()
+error: can't change a frozen list; change a copy made with .copy()
  --> constlist.vx:4
   at add (constlist.vx:4)
   at main (constlist.vx:8)
 ```
 
-Maps give `can't change a constant map; change a copy made with .copy()`. Pass `primes.copy()` instead.
+Constant lists and maps are frozen, so the message is the one for any [frozen collection](#changing-a-frozen-list-map-or-set); maps give `can't change a frozen map; change a copy made with .copy()`. Pass `primes.copy()` instead.
+
+### Changing a frozen list, map or set
+
+[`freeze()`](/docs/language/lists) makes a list, map or set unchangeable through every name for it, and constant ones are frozen already. Changing one fails at the line that changes it:
+
+```vex title="frozen.vx"
+fn addDefaults(xs: [string]) {
+    xs.push("en")
+}
+
+fn main() {
+    let langs = ["fr", "de"].freeze()
+    addDefaults(langs)
+}
+```
+
+```text title="Output"
+error: can't change a frozen list; change a copy made with .copy()
+ --> frozen.vx:2
+  at addDefaults (frozen.vx:2)
+  at main (frozen.vx:7)
+```
+
+Maps and sets give `can't change a frozen map` and `can't change a frozen set` in the same way. `isFrozen` tells whether a collection is frozen, and `copy()` gives one that can change.
+
+## Lazy fields
+
+A [`lazy let`](/docs/language/structs) field read while its own value is being worked out, as `lazy let x: int = x + 1` would, stops the program at the field: `error: lazy field 'x' was read while it was being computed`.
+
+## JSON
+
+JSON has no spelling for infinity or NaN, so [`json.encode`](/docs/stdlib/json) and `json.write` stop the program when they meet one, instead of writing text that doesn't read back: `error: can't write nan as JSON: it isn't a finite number`. Check `isFinite` first when a value might not be.
 
 ## Bytes
 
@@ -515,6 +547,42 @@ error: LoadError.notFound(path: "a.txt")
 
 A typed error passed up through a function that throws plain errors keeps the line of its original `throw` and the calls above it.
 
+## The fatal error hook
+
+[`os.onFatalError`](/docs/stdlib/os) adds a function the runtime calls once when a runtime error is about to stop the program, to log it or send it to a crash reporter. It runs before the usual message, and the program then exits with the status it would have had without it:
+
+```vex title="hook.vx"
+import "vex:os"
+
+fn average(xs: [int]) -> int {
+    return xs.sum() / xs.len
+}
+
+fn main() {
+    os.onFatalError { e in
+        eprintln("reporting: {e.message} at {e.file}:{e.line}")
+        for f in e.frames {
+            eprintln("  {f.function} ({f.file}:{f.line})")
+        }
+    }
+    println(average([]))
+}
+```
+
+```text title="Output"
+reporting: division by zero at hook.vx:4
+  average (hook.vx:4)
+  main (hook.vx:14)
+error: division by zero
+ --> hook.vx:4
+  at average (hook.vx:4)
+  at main (hook.vx:14)
+```
+
+- It runs for every runtime error on this page, an error thrown out of `main`, running out of memory or stack, and a crash in C code the runtime catches. Every hook registered runs, newest first, so a library's and an app's both do.
+- A plain `vex build` gives the file and line but no `frames`, since it records no calls; `--traces` and `--debug` builds give both. A crash, or running out of memory or stack, has no line of its own: `file` is `""` and `line` 0.
+- `os.exit` in a hook, or an error inside it, ends that hook only; the others still run, and the status stays the same. Each isolate has its own hooks.
+
 ## Stack overflow
 
 Recursion that never stops runs out of stack. Vex catches this and prints a message instead of crashing:
@@ -695,6 +763,8 @@ error: division by zero
 ```
 
 An error escaping a `throws` test isn't a runtime error: it prints `  error: <message>` under the test's name on standard output. See [Testing](/docs/tools/testing#the-output).
+
+A test marked `@expectFatal("text")` passes only when it stops with a runtime error whose message contains the text, so the errors on this page can be tested themselves. See [Tests that expect a fatal error](/docs/tools/testing#tests-that-expect-a-fatal-error).
 
 ## Sanitizer builds
 

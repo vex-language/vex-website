@@ -143,6 +143,7 @@ Compiles the program, builds it in a temporary folder, runs it, and deletes the 
 | Flag | Effect |
 |---|---|
 | `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3` |
+| `--opt level` | The C optimization level, `0` to `3`, in place of `-O3` or `--debug`'s `-O0`; see [--opt](#--opt) |
 | `--sanitize=list` | Build in sanitizers that stop the program at memory and other errors: `address`, `undefined` and `thread`, comma-separated |
 
 The flags must come before the program; anything after the program goes to it. See [Build modes](#build-modes).
@@ -213,19 +214,27 @@ The second message means the generated program crashed in a way the runtime didn
 vex build [file or folder] [-o out] [flags]
 ```
 
-Builds a native executable and prints its path.
+Builds a native executable, or a library for a host app, and prints its path.
 
 | Flag | Effect |
 |---|---|
-| `-o out` | Where to write the program (default: its name) |
+| `-o out` | Where to write the program (default: its name); missing folders are created, and a name ending in `/` is a folder |
+| `--archive` | Build a static library, `lib<name>.a`, and its C header `<name>.h`, for a host app such as an iOS or Android one; see [Libraries for a host app](#libraries-for-a-host-app) |
+| `--shared` | Build a shared library, `lib<name>.dylib`, `lib<name>.so` or `<name>.dll`, and its C header |
+| `--reloadable` | For macOS and iOS: a shared library a running app replaces to reload the code, and `lib<name>-host.a` with the `[c]` sources listed under `host` |
+| `--xcode` | Build an Xcode app's library, header and `Generated.xcconfig` into `ios/Vex`, from a Run Script build phase; see [The Xcode build phase](/docs/tools/cross-builds#the-xcode-build-phase) |
 | `--traces` | List the calls that led to a runtime error; on with `--debug` |
-| `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-arm64`, `macos-x64` or `windows-x64`, or the experimental boards `rp2040` and `mps2-an385` (default: this one). See [Cross builds](/docs/tools/cross-builds) and [Microcontrollers](/docs/tools/microcontrollers) |
+| `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-arm64`, `macos-x64`, `windows-x64`, `ios-arm64`, `ios-sim-arm64`, `ios-sim-x64`, `android-arm64`, `android-armv7`, `android-x64`, or the experimental boards `rp2040` and `mps2-an385` (default: this one). See [Cross builds](/docs/tools/cross-builds) and [Microcontrollers](/docs/tools/microcontrollers) |
+| `--min-os version` | The oldest iOS or macOS version the code runs on, such as `17.0` (default: `18.0` for iOS, clang's for macOS), or the Android API level, such as `24` (default: the app's `android-min`, else `26`) |
 | `--sysroot dir` | The C library of a Linux target, or the builtins of a microcontroller target; see [Cross builds](/docs/tools/cross-builds#linux-targets) |
 | `--heap size` | The heap of a microcontroller build, such as `32k` (default `64k`); see [Microcontrollers](/docs/tools/microcontrollers#the-heap) |
 | `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3`, so a debugger shows the `.vx` source, and keep the generated C next to the program as `<out>.c` |
+| `--opt level` | The C optimization level, `0` to `3`, in place of `-O3` or `--debug`'s `-O0` |
 | `--sanitize=list` | Build in sanitizers that stop the program at memory and other errors: `address`, `undefined` and `thread`, comma-separated |
+| `--print-app-info --json` | Print the app's version, build number and platform versions as JSON, building nothing; see [App info](#app-info) |
+| `--build-name`, `--build-number` | Replace the version name and build number from `package.toml`, for `--xcode` and `--print-app-info` |
 
-Flags can come before or after the target. See [Build modes](#build-modes) for `--traces`, `--debug` and `--sanitize`, and [Cross builds](/docs/tools/cross-builds) for `--target` and `--sysroot`.
+Flags can come before or after the target. See [Build modes](#build-modes) for `--traces`, `--debug`, `--opt` and `--sanitize`, and [Cross builds](/docs/tools/cross-builds) for `--target` and `--sysroot`.
 
 ```sh
 vex build hello.vx
@@ -251,7 +260,7 @@ vex build -o bin/tool src/app.vx    # bin/tool
 ```
 
 - If the output names an existing folder, the executable goes inside it with the default name: `vex build -o bin hello.vx` writes `bin/hello`. This is also why building a project from its parent folder, `vex build store`, writes `store/store` when the project is named `store`: the default output `store` is the project folder itself.
-- The folder for the output must already exist. A missing folder makes the C compiler's linker fail.
+- Missing folders in the output path are created, and an output ending in `/` is a folder: `vex build -o out/ app.vx` writes `out/app`.
 - `vex build` refuses to overwrite the source file, which could happen with a source file that has no `.vx` extension:
 
 ```text
@@ -270,7 +279,48 @@ Built app for linux-arm64
 
 [Cross builds](/docs/tools/cross-builds) covers the targets, Linux sysroots and what each needs.
 
-Builds are optimized with `-O3` unless `--debug` is given. A plain build leaves [stack traces](/docs/tools/runtime-errors#stack-traces) out, since recording each call slows down programs made of many small calls; add `--traces` to keep them.
+Builds are optimized with `-O3` unless `--debug` or `--opt` says otherwise. A plain build leaves [stack traces](/docs/tools/runtime-errors#stack-traces) out, since recording each call slows down programs made of many small calls; add `--traces` to keep them.
+
+### Libraries for a host app
+
+`--archive` and `--shared` turn the program into a library with a C header, so an iOS or Android app, or any C program, can embed Vex code. A library has no C `main`; its host starts it and drives it from its own run loop:
+
+```sh
+vex build --archive app.vx                          # libapp.a and app.h
+vex build --target ios-arm64 --archive app.vx       # for iPhones; ios-sim-arm64 for the simulator
+vex build --target android-arm64 --shared app.vx    # libapp.so for System.loadLibrary
+```
+
+```c
+void vex_start(void);                          // once: runs main on this thread and returns
+int64_t vex_poll(void);                        // from the run loop: runs what is ready
+int64_t vex_poll_until(int64_t deadline_ns);   // the same, stopping between tasks at a frame's deadline
+int64_t vex_now_ns(void);                      // the clock deadlines use
+int vex_wake_fd(void);                         // a descriptor to sleep on until vex_poll has work
+int vex_collect_idle(int64_t deadline_ns);     // collect garbage between frames, if the pause fits
+void vex_stop(void);                           // end the program, to unload it or start it again
+```
+
+- The header also declares the program's [`export fn`](/docs/projects/c-interop) functions. For a static library, `vex build` prints the libraries and frameworks the host links with it, such as `-lm`.
+- A shared library exports only the runtime's entry points, the program's `export fn`s and the symbols the `exports` keys of `[c]` sections name, so two libraries in one app don't clash. Static libraries build for any `--target` with an operating system except Windows, whose MinGW linker can't link them; build a DLL with `--shared` there.
+- `--reloadable` builds a library for hot reload on macOS and iOS: `lib<name>.dylib`, holding the program, the runtime and the C of the project and its packages, and `lib<name>-host.a`, holding only the C files `[c]` sections list under `host`, which stay in the app across reloads. The app links the host library with `-force_load` and loads the dylib with `dlopen`.
+- `vex_stop` ends every isolate, frees the heap and closes `vex_wake_fd`'s descriptor, so the host can `dlclose` the library or call `vex_start` again.
+
+The C functions page covers each entry point in full: [Libraries for a host app](/docs/projects/c-interop).
+
+### App info
+
+`vex build --print-app-info --json [project folder]` prints what an app's `package.toml` and its packages say about its version and platforms, building nothing, for tools such as an app framework's commands:
+
+```sh
+vex build --print-app-info --json
+```
+
+```text title="Output"
+{"versionName":"1.2.0","buildNumber":7,"ios":"18.0","androidMin":26,"androidTarget":34,"androidCompile":35}
+```
+
+Keys nothing sets are left out, and the sections of `package.toml` that packages own come under `sections`. `--build-name 1.3.0` and `--build-number 12` replace the version name and build number, as for a CI build. See [Versions and platforms](/docs/projects/packages).
 
 ## vex deploy
 
@@ -369,19 +419,28 @@ hello.vx: no errors
 
 With no target it checks the project in the current folder and prints `.: no errors`. When there are errors, it prints them to standard error and exits with status 1. See [Compile errors](/docs/tools/compile-errors).
 
+- A package checks without `main`; only `vex run` and `vex build` ask for one.
+- Checking a package folder also checks the programs in its `bench/` folder and the tests in its `integration_test/` folder.
+- It checks the `vex = "..."` toolchain constraints of the project and its packages, as `vex build`, `vex run` and `vex test` do, and prints a note when packages ask for different platform versions.
+
 ## vex test
 
 ```text
 vex test [file or folder | dir/...] [flags]
 ```
 
-Builds the program with its `test` blocks and `_test.vx` files, runs every test, each in its own process, and prints a line for each and a summary. The executable is built in a temporary folder and deleted afterwards.
+Builds the program with its `test` blocks and `_test.vx` files, runs every test, each in its own process, and prints a line for each and a summary. Each module folder with tests runs on its own, seeing that module's private names. The executable is built in a temporary folder and deleted afterwards.
 
 | Flag | Effect |
 |---|---|
 | `-filter text` | Run only the tests whose names contain `text` |
 | `-timeout seconds` | Fail a test that runs longer (default 30) |
+| `--update-snapshots` | Set `testing.updateSnapshots`, so [snapshot tests](/docs/tools/testing#snapshot-tests) write what they see instead of comparing it |
+| `--release` | Build the tests as `vex build` builds a program: `os.isDebug` is false, stack traces are left out and tests marked `@debugOnly` are skipped; can't be combined with `--debug` |
+| `--archive` | Build the tests into a static library and header for a host app instead of running them; see [Tests in a host app](/docs/tools/testing#tests-in-a-host-app) |
+| `--target os-arch`, `--min-os version`, `-o output` | The system, oldest OS version and output of the `--archive` library |
 | `--debug` | Compile without optimizations and with debug information (`-O0 -g`) instead of `-O3` |
+| `--opt level` | The C optimization level, `0` to `3` |
 | `--sanitize=list` | Build in sanitizers that stop the program at memory and other errors: `address`, `undefined` and `thread`, comma-separated |
 
 Flags can come before or after the target.
@@ -389,6 +448,9 @@ Flags can come before or after the target.
 ```sh
 vex test                        # the project in the current folder
 vex test math.vx                # the tests in one file
+vex test models                 # the tests of one module folder
+vex test --release              # as vex build compiles: os.isDebug false
+vex test integration_test       # the integration tests, on this computer
 vex test -filter parse          # only tests whose names contain "parse"
 vex test -timeout 120           # allow each test two minutes
 vex test ./...                  # every project folder under this one
@@ -405,7 +467,7 @@ vex test ./...                  # every project folder under this one
 2 tests: 1 passed, 1 failed
 ```
 
-A target ending in `/...` tests every project folder under it, each with its own `package.toml`, one at a time, as Go does for packages, then lists each as `ok`, `FAIL`, or `-` for a project without tests. Folders starting with `.` or `_` and `testdata` folders are skipped. See [Every project in a folder](/docs/tools/testing#every-project-in-a-folder).
+A target ending in `/...` tests every project folder under it, each with its own `package.toml`, one at a time, as Go does for packages, then lists each module as `ok` or `FAIL`, or `-` for a project without tests. A plain `vex test` and `./...` leave `integration_test/` out, and a package's `bench/` folder holds no tests. Folders starting with `.` or `_` and `testdata` folders are skipped. See [Every project in a folder](/docs/tools/testing#every-project-in-a-folder).
 
 The exit status is 0 when every test passed or there are none, and 1 when a test failed, `-filter` matched nothing, the program doesn't compile, or, with `/...`, any folder failed. [Testing](/docs/tools/testing) covers test blocks, `expect`, the output format and the rules in full.
 
@@ -582,7 +644,7 @@ Checks the tools Vex builds with and says how to install what is missing. It nev
 
 ```text title="Output of vex doctor"
 Doctor summary (to see all details, run vex doctor -v):
-[✓] Vex (0.1.0-dev+11b0009)
+[✓] Vex (0.1.0-dev.1701+3ace1d3)
 [✓] C toolchain - builds Vex programs (Apple clang 21.0.0)
 [✓] git - downloads packages for vex get (git 2.50.1)
 [✓] Xcode - builds iOS apps (Xcode 26.4)
@@ -598,8 +660,8 @@ Doctor summary (to see all details, run vex doctor -v):
 | Vex | The version, and the standard library built into `vex` |
 | C toolchain | Building any program. On macOS it also looks for `swiftc`, which programs that import `vex:crypto` need |
 | git | Downloading packages with `vex get` |
-| Xcode (macOS only) | Building apps for iPhone and iPad, in the coming UI framework |
-| Android toolchain | Building Android apps: the Android SDK, the NDK and JDK 17 or newer |
+| Xcode (macOS only) | Building libraries for iPhone, iPad and the iOS Simulator (`--target ios-*`), and the apps that embed them |
+| Android toolchain | Building for Android: the NDK for `--target android-*`, and the Android SDK and JDK 17 or newer for the apps that embed the libraries |
 
 | Flag | Effect |
 |---|---|
@@ -613,7 +675,7 @@ Only a missing or broken C toolchain is an error, with exit status 1. Problems w
 vex lsp
 ```
 
-Runs the Vex language server, which an editor starts and talks to over standard input and output with the Language Server Protocol. It shows errors and warnings as you type, the type and doc comment of a name on hover, goes to definitions, finds references, renames across the project, completes names and members, shows the parameters of a call, offers quick fixes for the compiler's hints, and formats documents as `vex fmt` does, so the editor can format on save.
+Runs the Vex language server, which an editor starts and talks to over standard input and output with the Language Server Protocol. It shows errors and warnings as you type, the type and doc comment of a name on hover, goes to definitions, finds references, renames across the project, completes names and members, including the names an import gives without a prefix, shows the parameters of a call, offers quick fixes for the compiler's hints, and formats documents as `vex fmt` does, so the editor can format on save.
 
 A file inside a folder with a `package.toml` is checked with its whole project; any other file is checked on its own. [Editor setup](/docs/tools/editors) shows how to point Neovim, Helix and other editors at it.
 
@@ -623,7 +685,7 @@ A file inside a folder with a `package.toml` is checked with its whole project; 
 vex dap
 ```
 
-Runs the Vex debug adapter, which an editor starts and talks to over standard input and output with the Debug Adapter Protocol. It builds the program with `--debug` and runs it under lldb: breakpoints are set by `.vx` line, stepping goes from statement to statement, call stacks show Vex function names and lines, and variables show Vex values, such as `[1, 2, 3]` or `Point(x: 1, y: 2)`, with the fields of structs and the elements of lists below them. Evaluating takes a variable, its fields and list elements, as in `cart.items[0].price`.
+Runs the Vex debug adapter, which an editor starts and talks to over standard input and output with the Debug Adapter Protocol. It builds the program with `--debug` and runs it under lldb: breakpoints are set by `.vx` line, stepping goes from statement to statement, call stacks show Vex function names and lines, and variables show Vex values, such as `[1, 2, 3]` or `Point(x: 1, y: 2)`, with the fields of structs and the elements of lists below them. Evaluating takes a variable, its fields and list elements, as in `cart.items[0].price`. A launch with `"test": "parse"` debugs the tests whose names contain `parse` instead of `main`.
 
 It needs lldb with Python, such as that of Xcode's Command Line Tools on macOS or the `lldb` package on Linux; `VEX_LLDB` names another one. Pausing a running program isn't supported on Windows. [Debugging](/docs/tools/debugging#in-an-editor-vex-dap) shows the launch arguments and how to set it up in VS Code and Neovim.
 
@@ -703,10 +765,10 @@ vex version
 ```
 
 ```text title="Output"
-vex 0.1.0-dev+23e1fe8
+vex 0.1.0-dev.1701+3ace1d3
 ```
 
-The part after `+` is the commit the compiler was built from. Release builds set the version at build time.
+A release prints its version, such as `vex 1.2.0`. A dev build prints the release it leads to, the number of commits it was built from after `-dev.`, and the commit after `+`; the number lets a package's `vex = ">=0.1.0-dev.1701"` constraint name the first build with a feature it needs. A build made without the number, such as one from `go build`, prints `0.1.0-dev+<commit>`. Programs read the same text as the constant [`runtime.version`](/docs/stdlib/runtime).
 
 ## vex help
 
@@ -720,7 +782,7 @@ Usage: vex <command> [arguments]
 Commands:
   new [--lib] <name>     Create a project
   run [flags] [file or folder] [-- args] Compile and run a program
-  build [file or folder] [-o out] [flags] Build a native executable
+  build [file or folder] [-o out] [flags] Build a native executable or library
   deploy [file or folder] [user@host[:dir]] [flags] [-- args] Run a program on a board over SSH
   flash [file or folder] [flags] Copy a program to a microcontroller over USB
   monitor [--port path] [--baud n] Show a board's serial console
@@ -817,12 +879,15 @@ Environment:
                     can override them, e.g. VEX_CFLAGS="-march=native"
 ```
 
-`vex help run` lists the same flags as `build` without `-o` and `--traces`, under `Flags, before the program:`, since `vex run` always keeps traces. `check`, `emit-c`, `ast`, `tokens` and `version` print only their usage line and summary:
+`vex help run` lists `--debug`, `--opt` and `--sanitize` under `Flags, before the program:`, since `vex run` always keeps traces, and describes bench programs. `check`, `emit-c`, `ast`, `tokens` and `version` print only their usage line and summary:
 
 ```text title="vex help check"
 Usage: vex check [file or folder]
 
 Check a program for errors.
+
+A package checks without main. Checking a package folder also checks the
+programs in its bench/ folder and the tests in its integration_test/ folder.
 ```
 
 An unknown command name prints `vex help: unknown command "name"` and exits with status 2.
@@ -830,7 +895,7 @@ An unknown command name prints `vex help: unknown command "name"` and exits with
 ## Extension commands
 
 <Callout type="warn" title="Planned">
-Extension commands are designed but not built yet. Today `vex` runs only the built-in commands above.
+Extension commands (V-515 on the [roadmap](/roadmap)) are designed but not built yet. Today `vex` runs only the built-in commands above: there is no `vex new --app` or app template yet, and `vex run`, `vex build` and `vex test` don't hand app projects to a framework.
 </Callout>
 
 Every command will be a `vex` command. A framework built on Vex, such as the native UI framework, adds its commands to `vex` instead of shipping a tool of its own, so running an app on a simulator, listing devices or checking for Xcode are all typed as `vex` commands:
@@ -844,16 +909,27 @@ Every command will be a `vex` command. A framework built on Vex, such as the nat
 
 ## Build modes
 
-`vex build`, `vex run` and `vex test` build an optimized program by default. Three flags change that:
+`vex build`, `vex run` and `vex test` build an optimized program by default. Four flags change that:
 
 | Flags | C compiler flags added |
 |---|---|
 | none | `-O3` |
 | `--debug` | `-O0 -g` |
+| `--opt n` | `-On` in place of `-O3` or `-O0`, with `-g` too when `--debug` is given |
 | `--sanitize=list` | `-O3 -fsanitize=list -fno-sanitize-recover=all -fno-omit-frame-pointer -g` |
 | `--debug --sanitize=list` | `-O0 -g -fsanitize=list -fno-sanitize-recover=all -fno-omit-frame-pointer` |
 
-[`os.isDebug`](/docs/stdlib/os#isdebug) is `true` in `vex run`, `vex test` and `vex build --debug`, and `false` in other builds, `--traces` and `--sanitize` included, so `if os.isDebug { ... }` code is left out of release builds.
+[`os.isDebug`](/docs/stdlib/os#isdebug) is `true` in `vex run`, `vex test` and `vex build --debug`, and `false` in other builds, `--traces`, `--sanitize` and `vex test --release` included, so `if os.isDebug { ... }` code is left out of release builds. When it is `true`, the project's C, its packages' C and the generated C are also compiled with `VEX_DEBUG` defined to `1`, for `#ifdef VEX_DEBUG` in C code.
+
+### --opt
+
+`--opt 0` to `--opt 3` sets the C optimization level apart from the build mode. `--debug --opt 2` keeps `os.isDebug`, stack traces and debug information but optimizes, as a debugger allows with some values shown as optimized out; `--opt 0` compiles a release build fastest. Microcontroller builds use `-Os` (`-Og` with `--debug`) and take `--opt 1` to `3`. Any other value is a usage error:
+
+```text
+vex: unknown optimization level "5"; use 0, 1, 2 or 3
+```
+
+On macOS and iOS, builds at `-O0` or `-O1`, which every `--debug` build is without `--opt`, are incremental: see [Incremental debug builds](/docs/tools/debugging#incremental-debug-builds).
 
 ### --traces
 
@@ -972,8 +1048,8 @@ On macOS the sanitizer ends the program with an abort signal, so `vex run` adds 
 | Code | Meaning |
 |---|---|
 | 0 | Success. For `vex run`, the program exited with 0. For `vex test`, every test passed or there were none |
-| 1 | Compile errors, a file that can't be read, a missing `package.toml`, or a C compiler failure. For `vex test`, a failed test, a `-filter` that matched nothing, or a folder that failed under `./...`. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler. For `vex flash`, no board in BOOTSEL mode, several, or one that didn't restart. For `vex monitor`, no serial port, several, or one that can't be opened |
-| 2 | Usage error: an unknown command, an unknown flag, a missing `-o`, `-filter` or `-timeout` value, too many targets, a bad `--sanitize` list, an unknown or unsupported `--target`, or a name `vex new` can't use |
+| 1 | Compile errors, a file that can't be read, a missing `package.toml`, a `vex = "..."` toolchain constraint the running `vex` doesn't meet, or a C compiler failure. For `vex test`, a failed test, a `-filter` that matched nothing, or a folder that failed under `./...`. For `vex get`, a repository or version that can't be found. For `vex doctor`, a C toolchain that can't build programs. For `vex fmt --check`, a file that isn't formatted. For `vex new`, a folder that exists and isn't empty. For a cross build, a missing sysroot or C compiler. For `vex flash`, no board in BOOTSEL mode, several, or one that didn't restart. For `vex monitor`, no serial port, several, or one that can't be opened |
+| 2 | Usage error: an unknown command, an unknown flag, a missing `-o`, `-filter` or `-timeout` value, too many targets, a bad `--sanitize` list or `--opt` level, an unknown or unsupported `--target`, or a name `vex new` can't use |
 | any | `vex run` and `vex deploy` pass on the program's exit status: 1 after a runtime error or an error escaping `main`, the value given to `os.exit`, or 128 plus the signal number |
 
 Usage errors print the command's usage line:
@@ -985,17 +1061,21 @@ Run 'vex help' for a list of commands.
 
 ```text
 flag needs an argument: -o
-Usage: vex build [file or folder] [-o output] [--target os-arch] [--sysroot dir] [--traces] [--debug] [--sanitize=list]
+Usage: vex build [file or folder] [-o output] [--archive | --shared | --reloadable] [--target os-arch] [--min-os version] [--sysroot dir] [--heap size] [--traces] [--debug] [--opt level] [--sanitize=list]
+       vex build --xcode [project folder] [--platform name] [--archs list] [--configuration name] [--min-os version] [--reloadable] [--build-name version] [--build-number n] [--traces]
+       vex build --xcode-info-plist [project folder] [--build-name version] [--build-number n]
+       vex build --xcode-embed [project folder]
+       vex build --print-app-info --json [project folder] [--build-name version] [--build-number n]
 ```
 
 ```text
 flag provided but not defined: -fast
-Usage: vex run [--debug] [--sanitize=list] [file or folder] [-- args]
+Usage: vex run [--debug] [--opt level] [--sanitize=list] [file or folder] [-- args]
 ```
 
 ```text
 flag needs an argument: -filter
-Usage: vex test [file or folder] [-filter text] [-timeout seconds] [--debug] [--sanitize=list]
+Usage: vex test [file or folder] [-filter text] [-timeout seconds] [--update-snapshots] [--release | --debug] [--opt level] [--sanitize=list] [--archive [--target os-arch] [--min-os version] [-o output]]
 ```
 
 Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--o=app`, `-filter=parse` and `--filter parse` all work.
@@ -1015,6 +1095,8 @@ Flags take one dash or two, and a value can follow `=` or a space: `-o app`, `--
 | `VEX_NOSUMCHECK` | Patterns of repositories that skip the checksum log. |
 | `VEX_CFLAGS` | Extra flags for the C compiler, split at spaces and added after the default and build-mode flags, so they can override them, for example `VEX_CFLAGS="-march=native"`. |
 | `VEX_SYSROOT_LINUX_ARM64`, `VEX_SYSROOT_LINUX_ARMV7`, `VEX_SYSROOT_LINUX_X64` | The sysroot for a [cross build](/docs/tools/cross-builds#linux-targets) to that Linux target when `--sysroot` isn't given. |
+| `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, `ANDROID_HOME`, `ANDROID_SDK_ROOT` | Where an [Android build](/docs/tools/cross-builds#android-targets) finds the NDK, in that order, before Android Studio's SDK folder. |
+| `VEX_INCREMENTAL` | `0` builds every program as one C unit; `all` splits optimized builds into units too. See [Incremental debug builds](/docs/tools/debugging#incremental-debug-builds). |
 | `VEX_SYSROOT_ARMV6M` | The folder with compiler-rt's builtins for ARMv6-M, for a [microcontroller build](/docs/tools/microcontrollers#the-toolchain) when `--sysroot` isn't given. |
 | `NO_COLOR` | When set to any non-empty value, diagnostics are printed without color. Color is also off when standard error isn't a terminal. |
 
