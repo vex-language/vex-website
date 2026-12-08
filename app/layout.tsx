@@ -17,7 +17,14 @@ export const metadata: Metadata = {
   title: { default: `${appName} · ${tagline}`, template: `%s · ${appName}` },
   applicationName: appName,
   keywords: ['Vex', 'programming language', 'compiled', 'statically typed', 'native'],
-  icons: { icon: '/favicon.svg', apple: '/apple-touch-icon.png' },
+  icons: {
+    icon: [
+      { url: '/favicon.ico', sizes: '48x48' },
+      { url: '/icon-192.png', type: 'image/png', sizes: '192x192' },
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+    ],
+    apple: '/apple-touch-icon.png',
+  },
   manifest: '/manifest.webmanifest',
 };
 
