@@ -100,7 +100,7 @@ Doctor summary (to see all details, run vex doctor -v):
 ! Doctor found issues in 1 category.
 ```
 
-Only a missing C toolchain stops Vex from building programs. The other lines are warnings about tools for later, such as phone apps, and you can ignore them until you need those. `vex doctor` says what is missing and how to install it, and never installs anything itself. `vex doctor -v` shows where each tool was found, including whether the C compiler is the one bundled with the SDK. See [vex doctor](/docs/tools/cli#vex-doctor).
+Only a missing C toolchain stops Vex from building programs. The other lines are warnings about the tools for iOS and Android builds (Xcode, and the Android SDK, NDK and JDK), and you can ignore them until you build for those systems. `vex doctor` says what is missing and how to install it, and never installs anything itself. `vex doctor -v` shows where each tool was found, including whether the C compiler is the one bundled with the SDK. See [vex doctor](/docs/tools/cli#vex-doctor).
 
 ## `go: command not found` when building from source
 

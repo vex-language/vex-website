@@ -186,6 +186,7 @@ async fn main() throws {
 ## Errors
 
 ```vex
+@nonExhaustive
 pub enum MqttError {
     refused(code: int)
     rejected(filter: string)
@@ -197,6 +198,8 @@ pub enum MqttError {
     closed
 }
 ```
+
+`MqttError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 | Case | When |
 |---|---|

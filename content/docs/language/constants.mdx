@@ -185,13 +185,13 @@ fn main() {
 
 ```text title="Output"
 true
-error: can't change a constant list; change a copy made with .copy()
+error: can't change a frozen list; change a copy made with .copy()
  --> frozenalias.vx:4
   at addPrime (frozenalias.vx:4)
   at main (frozenalias.vx:10)
 ```
 
-For maps and sets, the message is `can't change a constant map; change a copy made with .copy()`, or `constant set`. Use `.copy()` to get a changeable list or map with the same contents:
+Constant lists, maps and sets are [frozen](/docs/language/lists), as a list frozen with `freeze()` is, so `primes.isFrozen` is `true` and the error is the one a frozen list gives. For maps and sets, the message is `can't change a frozen map; change a copy made with .copy()`, or `frozen set`. Use `.copy()` to get a changeable list or map with the same contents, which isn't frozen:
 
 ```vex title="constcopy.vx"
 const primes = [2, 3, 5, 7]

@@ -1,6 +1,6 @@
 ---
 title: Cross builds
-description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, including the experimental rp2040 microcontroller target and its UF2 files, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
+description: Building for another system with vex build --target, deploying to a board with vex deploy, the targets Vex supports, including libraries for iOS and Android apps, the Xcode build phase, --min-os, the experimental rp2040 microcontroller target and its UF2 files, Linux sysroots with --sysroot and VEX_SYSROOT_LINUX_ARM64, 32-bit ARM, making one with tools/sysroot.sh, Mac and Windows targets, and how os.target and package.toml follow the target.
 ---
 
 `vex build` builds for the system it runs on. `--target` builds for another one, such as a Raspberry Pi running 64-bit Linux, from a Mac:
@@ -25,16 +25,24 @@ The program is the same Vex code: `os.target`, `os.arch`, the branches of [platf
 | `macos-arm64` | macOS on Apple silicon | A Mac with the Command Line Tools |
 | `macos-x64` | macOS on Intel | A Mac with the Command Line Tools |
 | `windows-x64` | Windows on x86-64 | `CC` set to the clang of LLVM-MinGW |
+| `ios-arm64` | iPhone and iPad, as a library for an app | A Mac with Xcode |
+| `ios-sim-arm64` | The iOS Simulator on Apple silicon, as a library | A Mac with Xcode |
+| `ios-sim-x64` | The iOS Simulator on an Intel Mac, as a library | A Mac with Xcode |
+| `android-arm64` | Android phones and tablets (`arm64-v8a`) | The Android NDK |
+| `android-armv7` | Older 32-bit Android devices (`armeabi-v7a`) | The Android NDK |
+| `android-x64` | The Android emulator on an Intel machine (`x86_64`) | The Android NDK |
 | `rp2040` | The RP2040 of a Raspberry Pi Pico, with no operating system (experimental) | clang, lld and compiler-rt's builtins for ARMv6-M; see [Microcontrollers](/docs/tools/microcontrollers) |
 | `mps2-an385` | The same runtime on the Cortex-M board QEMU emulates, for tests (experimental) | As for `rp2040` |
 
-Without `--target`, the program is built for the system `vex` runs on. `--target` is a flag of `vex build` only: `vex run` and `vex test` run what they build, so they always build for this system.
+Without `--target`, the program is built for the system `vex` runs on. `vex run` runs what it builds, so it always builds for this system, and `vex test` takes `--target` only with `--archive`, to build [tests into a library](/docs/tools/testing#tests-in-a-host-app) for a host app.
 
 An unknown target is a usage error, with exit status 2:
 
 ```text
-vex: unknown target "ios"; use linux-x64, linux-arm64, linux-armv7, macos-arm64, macos-x64, windows-x64, rp2040, mps2-an385
+vex: unknown target "ios"; use linux-x64, linux-arm64, linux-armv7, macos-arm64, macos-x64, windows-x64, rp2040, mps2-an385, ios-arm64, ios-sim-arm64, ios-sim-x64, android-arm64, android-armv7, android-x64
 ```
+
+`--min-os` sets the oldest system the code runs on: an iOS or macOS version, such as `17.0`, or an Android API level, such as `24`. Other targets reject it.
 
 ## Linux targets
 
@@ -124,11 +132,96 @@ vex build --target macos-x64 app.vx -o app-intel
 Built app-intel for macos-x64
 ```
 
-Mac programs can't be built on other systems, since they need Apple's SDK.
+Mac programs can't be built on other systems, since they need Apple's SDK. `--min-os 13.0` sets the oldest macOS a Mac program runs on, which is otherwise clang's default.
+
+## iOS targets
+
+On a Mac with Xcode, `ios-arm64` builds for iPhones and iPads, and `ios-sim-arm64` or `ios-sim-x64` for the iOS Simulator on Apple silicon or Intel Macs, each with Xcode's SDK for it, found with `xcrun`. An iOS app is built, signed and launched by Xcode, so Vex code goes into it as a [library](/docs/tools/cli#libraries-for-a-host-app):
+
+```sh
+vex build --target ios-sim-arm64 --archive app.vx
+```
+
+```text title="Output"
+Built libapp.a and its header app.h
+Link it with: -lm
+```
+
+- Add the library, its header and the libraries and frameworks `vex build` prints to the Xcode project, call `vex_start` once the app has launched, and watch `vex_wake_fd` with a `dispatch_source` on the main queue, or let [the Xcode build phase](#the-xcode-build-phase) do the building.
+- `--min-os 17.0` sets the deployment target to match the app's; without it the library runs on iOS 18 and later, the current and the previous iOS major release.
+- `--shared` builds a dynamic library, and `--reloadable` one an app reloads while it runs.
+- A program without `--archive` or `--shared` is an error, and so is `vex run --target ios-arm64`:
+
+```text
+vex: an iOS app is built and launched by Xcode, so vex can't build a program for ios-arm64; build a static library with --archive and link it into the app
+```
+
+- `os.target` is `.ios`, and `os.isSimulator` is `true` in a simulator build and `false` in every other. iOS apps can't start other programs, so `os.run`, `os.output` and [`process.start`](/docs/stdlib/process) throw there. [`vex:storage`](/docs/stdlib/storage) keeps its data in the app's container.
+- `[c.ios]` sections of `package.toml` apply to every iOS target, and `[c.ios-sim-arm64]` and the like to one.
+
+### The Xcode build phase
+
+`vex build --xcode` is meant for a Run Script build phase of an app's own Xcode project, so the phase is one line that never changes:
+
+```sh
+"$VEX_ROOT/bin/vex" build --xcode
+```
+
+- It reads what to build from Xcode's environment: `PLATFORM_NAME` (`iphoneos`, `iphonesimulator` or `macosx`), `ARCHS`, `CONFIGURATION`, the deployment target and `SRCROOT`. The project is the folder named, else the nearest folder with a `package.toml` at or above `SRCROOT`.
+- It builds the library for each architecture, joins them with `lipo` into one `lib<name>.a`, and writes it with `<name>.h` and `Generated.xcconfig` into `Vex` in `SRCROOT`, normally `ios/Vex`, with a `.gitignore` for the files it writes. Files are rewritten only when they change, so Xcode relinks only when the code did.
+- `Generated.xcconfig` sets `VEX_ROOT`, `VEX_PROJECT`, `OTHER_LDFLAGS`, `LIBRARY_SEARCH_PATHS`, `HEADER_SEARCH_PATHS`, and the app's version from `package.toml`: `MARKETING_VERSION`, `CURRENT_PROJECT_VERSION` (the build number after `+`) and `VEX_IOS_DEPLOYMENT_TARGET`. Include it from a committed `.xcconfig` with `#include? "Vex/Generated.xcconfig"`.
+- A configuration whose name contains `debug` builds as `vex run` does: `os.isDebug` true, `VEX_DEBUG` defined and stack traces on, still optimized with `-O3`. Others build as `vex build` does. The build setting `VEX_OPT`, `0` to `3`, sets the optimization level of any configuration, such as `VEX_OPT = 0` for faster Debug builds.
+- Errors are printed as `/path/to/app/main.vx:3:5: error: ...`, so they show in Xcode's Issue navigator at their line.
+- When the link flags change, as in the first build of a fresh checkout, the build stops with `Generated.xcconfig changed ... build again`, and the next build links with them.
+- The target must set `ENABLE_USER_SCRIPT_SANDBOXING = NO`, since the phase reads the project's sources and writes `Vex`. Mac Catalyst isn't supported.
+
+| Build setting | Effect |
+|---|---|
+| `VEX_OPT` | The C optimization level, `0` to `3` (default `3`) |
+| `VEX_LINK = static` | The default: links `lib<name>.a` through `-l<name>` in `OTHER_LDFLAGS` |
+| `VEX_LINK = phase` | Writes the same library but leaves `-l<name>` out, for a project that adds `Vex/lib<name>.a` to its Frameworks build phase, so Xcode relinks whenever it changes |
+| `VEX_LINK = framework` | For iOS: writes `App.framework`, a dynamic framework with the program, and a later Run Script phase, `"$VEX_ROOT/bin/vex" build --xcode-embed`, copies it into the app and signs it, so a `.vx` change relinks nothing |
+| `VEX_RELOADABLE = YES` | Writes a reloadable `lib<name>.dylib` and its host library `lib<name>-host.a` instead, for hot reload (the same as `--reloadable`) |
+
+A second Run Script phase, placed last with `$(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)` as its input file, runs `"$VEX_ROOT/bin/vex" build --xcode-info-plist`, which sets `CFBundleShortVersionString` and `CFBundleVersion` in the built Info.plist to the app's version, so a version bump reaches the app in the same build. `--build-name` and `--build-number` replace the version for a CI build.
+
+Outside Xcode, tools write `ios/Vex` before the first build by giving the settings as flags:
+
+```sh
+vex build --xcode --platform iphonesimulator --archs arm64 --configuration Debug --min-os 17.0
+```
+
+## Android targets
+
+With the Android NDK installed, `android-arm64`, `android-armv7` and `android-x64` build for Android with the NDK's own clang:
+
+```sh
+vex build --target android-arm64 --shared app.vx
+```
+
+```text title="Output"
+Built libapp.so and its header app.h
+```
+
+- `--shared` builds `lib<name>.so`: put each in the app's `jniLibs/<abi>` folder (`arm64-v8a`, `armeabi-v7a` or `x86_64`) and load it with `System.loadLibrary("<name>")`. `--archive` builds `lib<name>.a` for an app whose own JNI library links it. A program built without either runs from `adb shell`; `vex run --target android-arm64` is an error.
+- The NDK is found through `$ANDROID_NDK_HOME`, then `$ANDROID_NDK_ROOT`, then the newest version in the `ndk` folder of the SDK that `$ANDROID_HOME` (or `$ANDROID_SDK_ROOT`) names, then of the one Android Studio installs (`~/Library/Android/sdk` on macOS, `~/Android/Sdk` on Linux, `%LOCALAPPDATA%\Android\Sdk` on Windows). Without one the build says where it looked; `vex doctor` checks for it.
+- `--min-os 24` sets the API level the code is built for, to match the app's `minSdk`. Without it the level is the `android-min` of the app's `[platforms]` and its packages', else 26 (Android 8.0).
+- Shared libraries use 16 KB pages, which Android 15 devices may have and Google Play requires. A debug build keeps its symbols; other builds are stripped.
+- An app's standard output and error go nowhere, so a library sends them to logcat a line at a time, tagged with the package name: standard output as info messages, standard error, where runtime errors go, as errors. `adb logcat -s <tag>` shows them.
+- Extern functions of packages with C for Android run on the thread's stack when called from a task, which JNI calls need.
+- `os.target` is `.android`. The NDK has no TLS or cryptography library: `vex:net` sockets work, but TLS fails with `TLS isn't available on Android yet`, and a program that calls `vex:crypto` doesn't build for Android yet.
+
+A Gradle task that builds the libraries as part of an Android app's build, as `--xcode` does for Xcode, is planned (V-408 on the [roadmap](/roadmap)).
 
 ## Windows target
 
 A Windows program built on macOS or Linux needs the clang of [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), named by `CC`. Without it, the build stops with `vex: building for windows-x64 on another system needs the clang of LLVM-MinGW; set CC to it`.
+
+`--shared` builds a DLL for Windows, but a static library can't be built for it yet:
+
+```text
+vex: a static library for windows-x64 can't be built yet: it is linked into one object with ld -r, which the MinGW linker lacks; build a DLL with --shared
+```
 
 ## Microcontrollers
 
@@ -198,7 +291,7 @@ fn main() {
 }
 ```
 
-An `if` or `match` on them compiles only the branch for the target, and `package.toml` adds the `[c.linux]`, `[c.macos]` or `[c.windows]` section for the target's system to `[c]`. See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
+An `if` or `match` on them compiles only the branch for the target, and `package.toml` adds the `[c.linux]`, `[c.macos]`, `[c.windows]`, `[c.ios]` or `[c.android]` section for the target's system to `[c]`, then the section named after the target itself, such as `[c.ios-sim-arm64]`. See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
 
 ## See also
 

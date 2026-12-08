@@ -576,33 +576,6 @@ error: a loop around this one is already named 'rows'
 
 Loops one after another can share a name; only a loop inside another can't reuse its name.
 
-### if case with more conditions
-
-```vex title="ifcasecomma.vx"
-enum Shape {
-    circle(radius: float)
-    square(side: float)
-}
-
-fn main() {
-    let s = Shape.circle(radius: 2.0)
-    let big = true
-    if s case circle(r), big {
-        println(r)
-    }
-}
-```
-
-```text title="Output"
-error: if case can't be combined with other conditions
- --> ifcasecomma.vx:9:24
-  |
-9 |     if s case circle(r), big {
-  |                        ^ nest another if inside, or add the condition after when
-```
-
-Write `if s case circle(r) when big { ... }`. Other `if` headers take several conditions separated by commas; see [Several conditions](/docs/language/control-flow#several-conditions).
-
 ### guard else that doesn't leave
 
 ```vex title="guardleave.vx"
@@ -770,21 +743,40 @@ A name can be declared once per block. To change the value, declare it with `var
 
 ### built-in names
 
+The built-in types `int`, `float`, `bool`, `string`, `void` and `Error` can't name anything, and the built-in functions `print`, `println`, `eprint`, `eprintln`, `input`, `assert`, `str` and `expect` can't name a function, struct, enum, interface, typedef or constant of a module:
+
+```vex title="printfn.vx"
+fn print(s: string) {}
+
+fn main() {}
+```
+
+```text title="Output"
+error: 'print' is a built-in function and can't be used as a function name
+ --> printfn.vx:1:4
+  |
+1 | fn print(s: string) {}
+  |    ^^^^^ choose another name
+```
+
+Members and locals may use the built-in function names, as in Swift and Kotlin: fields, methods, enum cases, parameters and local variables. A local then hides the built-in in its scope, and calling it there is an error that names what hides it:
+
 ```vex title="builtin.vx"
 fn main() {
     let str = "x"
+    println(str(5))
 }
 ```
 
 ```text title="Output"
-error: 'str' is a built-in function and can't be used as a variable name
- --> builtin.vx:2:9
+error: 'str' is a string here: a variable hides the built-in function 'str'
+ --> builtin.vx:3:13
   |
-2 |     let str = "x"
-  |         ^^^ choose another name
+3 |     println(str(5))
+  |             ^^^ rename the variable to call the built-in function
 ```
 
-The built-in functions and types (`print`, `println`, `input`, `panic`, `assert`, `str`, `int`, `float`, `bool`, `string`, `void`, `Error`) are reserved everywhere. Imported module names are reserved in the file that imports them.
+`panic` stays reserved everywhere. Imported module names are reserved in the file that imports them. See [Built-in names](/docs/stdlib/built-ins).
 
 ### no main function
 
@@ -801,6 +793,34 @@ error: no main function
 ```
 
 Every program starts at `fn main()` in its root file or folder.
+
+### a value that is unused
+
+An expression that makes a value and drops it, such as a struct created on a line of its own, is an error, so a builder block can't silently lose an element:
+
+```vex title="unused.vx"
+struct Row {
+    n: int
+}
+
+fn main() {
+    let rows = [1, 2].map { i in
+        Row(n: i)
+        Row(n: i * 10)
+    }
+    println(rows.len)
+}
+```
+
+```text title="Output"
+error: the value of Row(...) is unused
+ --> unused.vx:7:9
+  |
+7 |         Row(n: i)
+  |         ^^^^^^^^^ remove it, or write `let _ = Row(...)` to discard it on purpose
+```
+
+This covers a struct made without an `init` block, an enum case, `copy(...)`, a lookup by raw value, and values with no effect at all, such as a literal, a name or an operator expression. A call of a function or method is never reported, even when it returns a value, because it may be there for its effects. Only a block's last expression is its value.
 
 ## Types
 
@@ -1528,7 +1548,31 @@ error: function 'audit' is private to models
 2 errors
 ```
 
-Names are private to their module unless marked `pub`. Mark what other modules need, or leave the field out and let its default apply. In project mode, file names are shown relative to where you ran `vex`.
+Names are private to their module unless marked `pub`. Mark what other modules need, or leave the field out and let its default apply. A field marked `pub(init)` stays private but is a parameter of the constructor in every module; see [Structs](/docs/language/structs). In project mode, file names are shown relative to where you ran `vex`.
+
+`internal` names are visible to every module of the same package and to no other. Outside the package, an internal field or parameter can't be given:
+
+```text
+error: parameter 'at' of ui.id is internal to its package, so it isn't an argument here
+ --> main.vx:5:26
+  |
+5 |     println(ui.id("row", at: SourceLocation(file: "x.vx", line: 1, column: 1)))
+  |                          ^^ leave it out: only code in its own package can pass it
+```
+
+### a name two imports give
+
+An import makes a module's `pub` names usable without a prefix. When two imports give different declarations of one name, using it alone is an error, never the imports themselves:
+
+```text
+error: 'Text' is ambiguous: it comes from models and widgets
+ --> main.vx:5:13
+  |
+5 |     println(Text(text: "a").text)
+  |             ^^^^ write models.Text or widgets.Text, or hide Text in one of the imports
+```
+
+Write the prefix, or narrow an import with `hide`: `import "widgets" hide Text`. See [Modules](/docs/projects/modules).
 
 ### no folder or unknown module
 
@@ -1546,7 +1590,35 @@ error: no folder 'modles'
   |        ^^^^^^^^ check the folder name; paths are relative to the importing file
 ```
 
-For standard modules, a wrong name lists the ones that exist: `the standard library has vex:compress, vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:isolate, vex:json, vex:math, vex:os, vex:random, vex:regex, vex:strings, vex:time`.
+For standard modules, a wrong name lists the ones that exist: `the standard library has vex:compress, vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mmio, vex:mqtt, vex:net, vex:os, vex:process, vex:random, vex:regex, vex:rp2040, vex:runtime, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:testing, vex:time`.
+
+## Attributes
+
+### a struct that can't be a value struct
+
+`@valueStruct` checks that a struct is stored inline and passed by value. When it doesn't qualify, the error lists every reason:
+
+```vex title="style.vx"
+@valueStruct
+struct Style {
+    let size: float
+    color: int
+}
+
+fn main() {
+    println(Style(size: 12.0, color: 0).size)
+}
+```
+
+```text title="Output"
+error: Style can't be a value struct: field 'color' isn't let
+ --> style.vx:2:8
+  |
+2 | struct Style {
+  |        ^^^^^
+```
+
+Other reasons are a size over 64 bytes (with each field's size in the hint), a `lazy let`, an `init`, an interface other than `Equatable`, `Hashable` and `Codable`, a field type that can't be inline, a field holding a struct that isn't a value struct, and `===` on it. See [Structs](/docs/language/structs).
 
 ## Errors that aren't diagnostics
 

@@ -1,0 +1,187 @@
+---
+title: vex:process
+description: API reference for vex:process, which starts other programs from a list of arguments without a shell, pipes, inherits or discards their streams or runs them on a pseudo-terminal, and waits for them on the event loop, with the ProcessError enum.
+---
+
+`vex:process` starts other programs from a list of arguments, never through a shell, so nothing needs quoting and nothing in an argument is run as a command. Reading what a program prints, writing to its input and waiting for it to exit are async: other tasks keep running meanwhile. Linux and macOS for now; see [Limits](#limits).
+
+```vex title="run.vx"
+import "vex:process"
+
+async fn main() throws {
+    let r = try await process.output(["echo", "hello"])
+    print(r.stdout)
+    println(r.status, r.success)
+
+    let sort = try process.start(["sort"], stdin: .pipe, stdout: .pipe)
+    try await sort.stdin.writeString("pear\napple\nfig\n")
+    sort.stdin.close()                                  // sort answers once its input ends
+    for await line in sort.stdout.lines() {
+        println(line)
+    }
+    println(await sort.wait())
+
+    let fail = try await process.output(["sh", "-c", "echo oops >&2; exit 3"])
+    println(fail.stderr.trim(), fail.status.code, fail.success)
+
+    let missing = try? process.start(["no-such-program-here"])
+    println(missing == nil)
+}
+```
+
+```text title="Output"
+hello
+exit code 0 true
+apple
+fig
+pear
+exit code 0
+oops 3 false
+true
+```
+
+`os.run` and `os.output` in [`vex:os`](/docs/stdlib/os) run a command line through the shell and block until it ends. Use `vex:process` when the arguments come from data, when the program should keep running beside yours, or when you talk to it while it runs.
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `process.start(args, dir: nil, env: [:], clearEnv: false, stdin: .inherit, stdout: .inherit, stderr: .inherit, pty: false)` | Starts a program and gives a running `Process` |
+| `await process.output(args, dir:, env:, clearEnv:, stdin: nil, timeoutMs: 0)` | Runs a program to its end and gives its output and exit status as an `Output` |
+| `process.Stdio` | Where a stream goes: `.inherit`, `.pipe` or `.discard` |
+| `p.pid`, `p.hasExited` | The process ID; whether it has exited |
+| `await p.wait()` | How it ended, an `ExitStatus` |
+| `p.kill(signal: .term)` | Sends a `process.Signal` |
+| `p.stdout`, `p.stderr` | `Reader`s of what it prints, when piped |
+| `p.stdin` | A `Writer` of its input, when piped |
+| `process.ProcessError` | Why starting or talking to a program failed |
+
+## Starting a program
+
+`process.start(args)` starts the program `args[0]` names, with the rest of `args` as its arguments, and returns at once with a `Process`.
+
+| Parameter | Meaning |
+|---|---|
+| `args` | The program and its arguments. A name without a `/` is looked up in the folders of the `PATH`: the one `env` sets, otherwise this program's |
+| `dir` | The folder the program runs in; this program's by default |
+| `env` | Variables added to this program's environment, or the whole environment with `clearEnv: true` |
+| `stdin`, `stdout`, `stderr` | Where each standard stream goes, a `process.Stdio` |
+| `pty` | Runs the program on a pseudo-terminal in place of the three streams; see [Pseudo-terminals](#pseudo-terminals) |
+
+```vex
+let server = try process.start(["./server", "--port", "8080"], dir: "build", env: ["LOG": "debug"])
+if await time.timeout(server.wait(), 5000) == nil {
+    server.kill()                       // SIGTERM; server.kill(.kill) can't be caught
+}
+```
+
+`process.Stdio` has three cases:
+
+| Case | The stream |
+|---|---|
+| `.inherit` | Shared with this program: the child prints where this program prints, and reads its input. The default for `start` |
+| `.pipe` | Read or written through the `Process`'s `stdout`, `stderr` or `stdin` |
+| `.discard` | Goes to `/dev/null`: the child reads nothing, and what it prints is dropped |
+
+A missing program or folder throws from `start`, not later. A program still running when this one ends keeps running.
+
+## Running a program to its end
+
+`process.output(args)` runs a program with stdout and stderr piped, reads both at once, and gives an `Output` once it exits:
+
+| Member | Meaning |
+|---|---|
+| `stdout`, `stderr` | What it printed, as text; bytes that aren't UTF-8 show as `�` |
+| `stdoutBytes`, `stderrBytes` | The same as `Bytes` |
+| `status` | How it ended, an `ExitStatus` |
+| `success` | Whether it exited with code 0 |
+
+`stdin` is `Bytes` to write to its input, which is then closed; without it the program reads nothing. A program still running after `timeoutMs` milliseconds is killed and `timeout` is thrown; 0, the default, waits as long as it runs. A program that fails still returns: check `success` or `status`.
+
+## Talking to a running program
+
+| Member | What it does |
+|---|---|
+| `await p.stdout.read(max: 65536)` | The next bytes it prints, at most `max`; empty bytes at the end |
+| `await p.stdout.readLine()` | The next line, without its `\n` or `\r\n`; `nil` at the end |
+| `await p.stdout.readAll()`, `readText()` | Everything up to the end, as `Bytes` or text |
+| `p.stdout.incoming()`, `p.stdout.lines()` | A `Stream<Bytes>` of the output as it comes, and a `Stream<string>` of its lines, for `for await` |
+| `p.stdout.close()` | Stops reading the stream |
+| `await p.stdin.write(data)`, `writeString(text)` | Writes to its input, waiting while the pipe is full |
+| `p.stdin.close()` | Closes its input, so it reads the end; `cat` and `sort` finish only then |
+
+`p.stderr` has the same members as `p.stdout`. Reading a stream started without `.pipe` throws `notPiped`.
+
+- A piped output must be read, or the program stops once the pipe is full. `output` reads both at once for that reason; code that pipes both streams itself reads them in tasks of their own, such as `let out = p.stdout.readAll()` before `await p.wait()`.
+- A timeout around `wait`, or around a read, uses [`time.timeout`](/docs/stdlib/time) and leaves the program running: kill it if it must stop. Cancelling a task stops its waits, not the program.
+- Starting a program never waits for another isolate blocked in `input()`. A program that inherits stdin then reads the same input as that isolate, and each line goes to whichever reads first, so pipe or discard the child's stdin when another isolate reads input.
+
+## Exit status and signals
+
+`await p.wait()` gives an `ExitStatus`:
+
+| Member | Meaning |
+|---|---|
+| `code` | The exit code, or 128 plus the signal's number for a program a signal stopped, as shells show it |
+| `signal` | That signal's number, or `nil` when the program exited by itself |
+| `success` | Whether it exited with code 0 |
+
+It prints as `exit code 1` or `killed by signal 9`.
+
+`p.kill(signal:)` sends a `process.Signal`: `term` (the default, which asks the program to stop), `kill` (which can't be caught), `interrupt` (what Ctrl-C sends), `hangup`, `quit`, `user1` or `user2`. It does nothing once the program has exited.
+
+Each child is waited for by a small thread of its own that reaps only that child, so `os.run`, other children and other isolates aren't disturbed. Children start with the default action for every signal; `vex:net` and `vex:process` ignore `SIGPIPE` in this program, so a write to a closed pipe throws `closed` here instead of stopping it. To catch signals sent to your own program, see [`os.onSignal`](/docs/stdlib/os#signals).
+
+## Pseudo-terminals
+
+`process.start(args, pty: true)` gives the program a pseudo-terminal as its stdin, stdout and stderr, as `script` does, in place of the three `Stdio` settings. It sees a terminal, so the C library and most tools print a line at a time instead of holding output back as they do for a pipe, and programs that ask for a terminal run:
+
+```vex title="pty.vx"
+import "vex:process"
+
+async fn main() throws {
+    let p = try process.start(["sh", "-c", "test -t 1 && echo terminal || echo pipe"], pty: true)
+    for await line in p.stdout.lines() {
+        println(line)
+    }
+    let q = try await process.output(["sh", "-c", "test -t 1 && echo terminal || echo pipe"])
+    print(q.stdout)
+}
+```
+
+```text title="Output"
+terminal
+pipe
+```
+
+- `p.stdout` reads what the program prints to either stream, as it comes, and `p.stderr` throws `notPiped`; `p.stdin` writes its input, which it gets a line at a time.
+- Echo is off, so input doesn't come back as output, and lines end in `\n` as printed rather than the terminal's `\r\n`; the program may change both. The terminal is 80 by 24.
+- `p.stdin.close()` sends the end-of-file character, so `cat` and `sed` finish. Closing both `stdin` and `stdout` hangs up the terminal, which stops a program that ignores its input with `SIGHUP`.
+- Output is read for the program at once and held until read, also after it exits, as a pipe holds it.
+
+## Errors
+
+`ProcessError` has these cases:
+
+| Case | When |
+|---|---|
+| `notFound(program:)` | No program of that name is on the `PATH`, or at the path given |
+| `permissionDenied(program:)` | The program's file isn't executable |
+| `notPiped(stream:)` | The stream wasn't started with `.pipe` |
+| `closed(stream:)` | This program closed the stream, or the program stopped reading its input |
+| `timeout` | `output`'s `timeoutMs` ran out |
+| `other(reason:)` | Any other failure, with the system's reason |
+
+Printing one gives a message such as `can't find the program no-such-program-here`. `ProcessError`, `Stdio` and `Signal` are `@nonExhaustive`, so a `match` on them ends with `_`.
+
+## Limits
+
+- On Windows, programs that import `vex:process` build, and `start` throws `other` saying that Windows isn't supported yet, with or without `pty`.
+- iOS apps can't start other programs: `start` and `output` throw there, as `os.run` and `os.output` do.
+- Process groups and stdin from a file aren't offered yet.
+
+## See also
+
+- [vex:os](/docs/stdlib/os), for shell commands and signals
+- [vex:time](/docs/stdlib/time), for timeouts
+- [Async and await](/docs/concurrency/async)

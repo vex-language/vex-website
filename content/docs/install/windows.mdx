@@ -51,7 +51,7 @@ To check the download first, compare `Get-FileHash vex-sdk-*.zip` with the line 
 
 - **The C toolchain.** With the SDK this is its own clang, which `vex doctor -v` marks as bundled with the Vex SDK. Without the SDK, it suggests `winget install -e --id MartinStorsjo.LLVM-MinGW.UCRT`.
 - **git**, which [`vex get`](/docs/projects/packages) uses to download packages. When it is missing, it suggests `winget install -e --id Git.Git`.
-- **The Android toolchain**, for building Android apps later: Android Studio, the SDK in `%LOCALAPPDATA%\Android\Sdk` or `ANDROID_HOME`, the NDK, and JDK 17 or newer.
+- **The Android toolchain**, for Android builds, which use the NDK: Android Studio, the SDK in `%LOCALAPPDATA%\Android\Sdk` or `ANDROID_HOME`, the NDK, and JDK 17 or newer.
 
 There is no Xcode check on Windows. Only a C toolchain that can't build programs is an error; the rest are warnings.
 

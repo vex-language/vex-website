@@ -162,6 +162,10 @@ The generated C uses GNU statement expressions, which is why it needs `clang` or
 
 Flags in the `VEX_CFLAGS` environment variable come next, so they can override the defaults (for example `-g` to debug a program, or sanitizer flags). Then come the `[c]` flags, sources, libraries and frameworks from `package.toml`, and finally `-lm`. A program that imports a standard module with C files, such as `vex:crypto`, also gets those files compiled in: Monocypher and the glue to the system's provider, plus a small Swift file built with `swiftc` on Apple systems. On Windows the output is a `.exe`.
 
+The standard library's C, and a package's `[c]` section, are built in only when code the program runs calls one of their extern functions, so a module used only in a branch that is never taken, such as `if os.isDebug { ... }` in a release build, adds no C, frameworks or libraries.
+
+`--opt 0` to `--opt 3` replaces the optimization level, which is otherwise `-O3`, and `-O0` for `--debug`. On macOS and iOS, builds at `-O0` or `-O1` are incremental: each module's C, the shared helpers and the runtime are compiled as translation units of their own, in parallel, and their objects are kept in the build cache (at most 256 MiB), so a build after an edit compiles only the modules whose C changed. Optimized builds stay one unit, so the C compiler can inline across modules. `VEX_INCREMENTAL=0` builds every program as one unit, and `VEX_INCREMENTAL=all` splits optimized builds too.
+
 ## Diagnostics
 
 `compiler/diag` holds the diagnostic type shared by every stage: a file, a line and column (columns count characters, not bytes), the length to underline, a message and an optional hint. The `vex` command sorts diagnostics by position, prints them with the source line, and colors them when standard error is a terminal and `NO_COLOR` isn't set.
@@ -262,7 +266,6 @@ CI also runs the async and isolate tests under ThreadSanitizer, and checks forma
 <Callout type="warn" title="Planned">
 None of these exist yet:
 
-- Cross-compiling the C output for iOS (`arm64-apple-ios`) and Android (the NDK).
 - Longer term: rewriting the compiler in Vex, and an LLVM or custom backend instead of C.
 </Callout>
 

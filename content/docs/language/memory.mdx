@@ -1,6 +1,6 @@
 ---
 title: Memory
-description: "What every Vex programmer needs to know about memory: which types are shared references and which behave as values, copying, constants, closures, isolates, and the garbage collector."
+description: "What every Vex programmer needs to know about memory: which types are shared references and which behave as values, copying, constants, closures, isolates, the garbage collector, and code that allocates nothing."
 ---
 
 Vex manages memory for you. Values are created when you need them and freed by a garbage collector once nothing can reach them, including values that refer to each other in a cycle. There is nothing to free by hand, no ownership to track and no `weak` keyword.
@@ -16,10 +16,10 @@ What you do need to know is which values are **shared** and which behave as **va
 | records `(int, string)` | a value | no: make a new record |
 | enums | a value | no: make a new case |
 | optionals `T?` | like `T` | like `T` |
-| structs | a shared reference | yes: fields can always be changed |
-| lists `[T]` | a shared reference | yes |
-| maps `[K: V]` | a shared reference | yes |
-| sets `Set<T>` | a shared reference | yes |
+| structs | a shared reference | yes, unless every field is `let` |
+| lists `[T]` | a shared reference | yes, until frozen with `freeze()` |
+| maps `[K: V]` | a shared reference | yes, until frozen |
+| sets `Set<T>` | a shared reference | yes, until frozen |
 | `Bytes` | a shared reference | yes |
 | extension types | like the value they wrap | no: make a new one |
 | closures | a shared reference to the function and what it captured | captured `var`s can change |
@@ -176,7 +176,7 @@ fn main() {
 ["k": [1]] ["k": [1], "extra": [0]]
 ```
 
-Structs have no built-in copy. Write a method that builds a new value, copying as deeply as your type needs:
+A struct's built-in [`copy()`](/docs/language/structs#copies) is shallow too. A struct that declares its own `copy` method uses that one instead, copying as deeply as the type needs:
 
 ```vex title="struct_copy.vx"
 struct Team {
@@ -220,7 +220,7 @@ error: can't change a constant list: 'primes' is constant
   |     ^^^^^^ change a copy instead: var mine = primes.copy()
 ```
 
-Changing it through another name, such as a function parameter, is caught when the program runs:
+Changing it through another name, such as a function parameter, is caught when the program runs. Constant lists are frozen, so the message is the one for any [frozen](/docs/language/lists#freezing) list:
 
 ```vex title="const_runtime.vx"
 const primes = [2, 3, 5]
@@ -235,13 +235,15 @@ fn main() {
 ```
 
 ```text title="Output"
-error: can't change a constant list; change a copy made with .copy()
+error: can't change a frozen list; change a copy made with .copy()
  --> const_runtime.vx:4
   at add (const_runtime.vx:4)
   at main (const_runtime.vx:8)
 ```
 
 Since constants never change, every [isolate](/docs/concurrency/isolates) shares the same copy. See [Constants](/docs/language/constants).
+
+Constant lists, maps and sets are frozen, and any list, map or set can be frozen the same way with `freeze()`, which marks it rather than copying it: from then on, changing it through any name stops the program with `can't change a frozen list`. See [Freezing](/docs/language/lists#freezing).
 
 ## Closures
 
@@ -362,6 +364,58 @@ About 12 MB was allocated in total, but the heap never grew past 4 MB, because t
 
 Objects are scanned precisely, by the layout of their fields, so a number stored in a struct or list never keeps an object alive. The stacks are scanned conservatively: a number on the stack that happens to look like an address can keep an object alive a little longer. It never frees an object that is still in use. See [Memory design](/docs/internals/memory) for how the collector works.
 
+## Allocation-free code
+
+Loops and the common list and map helpers allocate nothing per element, so code that runs every frame, such as diffing a list of rows, laying out children or handling input, puts no load on the collector. `runtime.stats().since(before).allocations` from [`vex:runtime`](/docs/stdlib/runtime) counts what a piece of code allocates:
+
+```vex title="alloc.vx"
+import "vex:runtime"
+
+fn main() {
+    let rows = [3, 1, 4, 1, 5, 9, 2, 6]
+    let names = ["a", "b", "c", "d", "e", "f", "g", "h"]
+    let limit = 4
+    let before = runtime.stats()
+    var total = 0
+    for (i, r) in rows.enumerated() {
+        total += i * r
+    }
+    for (n, r) in zip(names, rows) {
+        if n == "c" { total += r }
+    }
+    let big = rows.any { it > limit }
+    let used = runtime.stats().since(before).allocations
+    let label = "total {total}"
+    println(label, big, used)
+}
+```
+
+```text title="Output"
+total 135 true 0
+```
+
+| Allocates nothing | |
+|---|---|
+| `for` over a list, with or without an index | the elements are read in place |
+| `for` over a map (keys, or keys and values) or a set | entries are read in place |
+| `for` over a range, `a..=b`, `step`, `reversed` or a `Range` value | |
+| `for` over `Bytes` | |
+| `for` over `xs.indices`, `xs.enumerated()`, `zip(xs, ys)`, a string or `s.chars()` | no list of positions, pairs or characters is built |
+| `for` over a struct that implements `Iterable<T>` | when its `iterator()` is written `=> S(...)` and `S.next()` only reads and changes fields of `self`, none of which has a `didSet` |
+| `contains`, `indexOf`, `find`, `any`, `all`, `reduce`, `sum`, `min`, `max` | |
+| map lookups, `set.contains`, `==` and `hash` of strings, records, `Hashable` structs and value structs | |
+| optionals, `if let`, `??`, and [value struct](/docs/language/structs#value-structs) temporaries | |
+| closures that capture nothing | made once |
+| closures written as the argument of `sort(by:)`, `sorted(by:)`, `removeWhere`, `find`, `any`, `all`, `filter`, `map`, `flatMap`, `reduce`, `getOrPut`, `update` and the map `filter` and `mapValues` | even when they capture locals: they never outlive the call, so what they capture lives on the stack |
+| closures passed to your own functions and methods that only call them | when the function only calls the parameter or passes it on to another such function; storing it, returning it, capturing it in a closure, using it in `defer`, recursion, async functions and generators, interface calls, function values and functions of other packages keep it on the heap |
+| closures kept in a `let` that is only called, or passed where a closure written in place would stay on the stack | not when the local is stored, returned, captured by another closure or used in `defer`, nor directly inside an async function or a generator |
+
+- Helpers that make a new list, map or string allocate it once: `map`, `sorted`, `reversed`, slices, `copy`, `keys`, `values`, `entries`, `chars`, `toList` and `mapValues` size it up front. `filter` and `flatMap` grow theirs as they go, a few times for a long result.
+- An interpolated string such as `"item {i}"` allocates only its result: ints and floats without a format spec are written straight into it. Other values, such as lists, and values with a spec, allocate a string each.
+- Looping over an `Iterable<T>` value whose type is an interface, a generator, or the lazy `map`, `filter` and `enumerated` allocates the iterator once per loop, not per element.
+- Other closures that capture something allocate their captured values each time they are made.
+- Small structs whose fields are all `let` are stored inline and passed by value, with no allocation at all: see [Value structs](/docs/language/structs#value-structs).
+
 ## Resources
 
 The collector manages memory, not other resources. There are no destructors or finalizers. The standard library's [`vex:fs`](/docs/stdlib/fs) reads and writes whole files in one call, so there are no file handles to close. When you hold C resources through [C interop](/docs/projects/c-interop), release them through the C API, and use a [`defer`](/docs/language/control-flow#defer) block so the release runs however the block ends.
@@ -411,8 +465,8 @@ error: stack overflow: too many nested function calls, probably a function that 
 - Structs, lists, maps, closures and interface values are shared; assignment and argument passing never copy them.
 - Numbers, booleans, strings, records and enums behave as values. Strings, records and enums never change in place.
 - `let` stops a name from being reassigned, not the object from changing.
-- `.copy()` on lists and maps is shallow. Structs have no built-in copy.
-- Constant lists and maps can't change: a compile error when changed directly, a runtime error when changed through another name.
+- `.copy()` on lists, maps and sets, and a struct's `copy()`, are shallow.
+- Constant lists and maps can't change: a compile error when changed directly, a runtime error when changed through another name. A list, map or set frozen with `freeze()` can't change either.
 - Closures capture variables by reference.
 - Values sent to isolates are deep copies.
 - The garbage collector frees unreachable objects, cycles included, at its next collection.

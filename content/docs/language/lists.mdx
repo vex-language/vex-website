@@ -1,6 +1,6 @@
 ---
 title: Lists
-description: Creating lists, indexing, every list member including sorting, searching and changing lists in place, looping, ranges as values, slicing with ranges, collection if, for and spread, null-aware elements, reference semantics, copying, converting between element types, and adding your own members.
+description: Creating lists, indexing, every list member including sorting, searching and changing lists in place, looping, ranges as values, slicing with ranges, collection if, for and spread, null-aware elements, reference semantics, copying, freezing, converting between element types, and adding your own members.
 ---
 
 A list, written `[T]`, is an ordered, growable sequence of values of one type. Lists are the main collection in Vex: they back loops, sorting, `filter` and `map`, builder blocks and list patterns. Lists are shared references, so passing one to a function lets the function change it.
@@ -83,6 +83,8 @@ Use `push` to add elements, and check `i < xs.len` before indexing when the inde
 | `xs.len` | `int` | Number of elements. A property: no `()`. |
 | `xs.isEmpty` | `bool` | Whether the list has no elements. A property. |
 | `xs.first`, `xs.last` | `T?` | The first and last element, or `nil` for an empty list. Properties. |
+| `xs.indices` | `Range` | The positions `0..xs.len`, for `for i in xs.indices`. A property. |
+| `xs.enumerated()` | `[(int, T)]` | The `(position, element)` pairs, for `for (i, x) in xs.enumerated()`. |
 | `xs.push(item)` | nothing | Adds `item` at the end. |
 | `xs.pop()` | `T` | Removes and returns the last element. Stops the program on an empty list. |
 | `xs.insert(item, at: i)` | nothing | Puts `item` at index `i`, moving later elements up. `i` may be `len`. |
@@ -105,6 +107,7 @@ Use `push` to add elements, and check `i < xs.len` before indexing when the inde
 | `xs.join(separator)` | `string` | The elements as text, with `separator` between them. The separator may be left out. |
 | `xs.slice(from, to)` | `[T]` | A new list of the elements from index `from` up to, not including, `to`. The same as `xs[from..to]` (see [Slicing](#slicing)). |
 | `xs.copy()` | `[T]` | A new list with the same elements. |
+| `xs.freeze()`, `xs.isFrozen` | `[T]`, `bool` | Makes the list unchangeable and returns it; whether it is. See [Freezing](#freezing). |
 | `xs.cast<U>()` | `[U]` | A new list with each element converted to `U`. See [Converting lists](#converting-lists). |
 
 `push`, `pop`, `insert`, `remove`, `removeWhere`, `clear` and `sort` change the list. Every other member leaves it as it is and returns something new.
@@ -300,7 +303,8 @@ pear, fig, apple 123 [1, 2] + [3]
 - The functions passed to `filter`, `removeWhere`, `find`, `any`, `all` and `sort(by:)` must return `bool` (`closure result: expected bool, found int`). `map` needs a function that returns a value, and `flatMap` one that returns a list.
 - `len`, `isEmpty`, `first` and `last` are properties: `xs.first()` gives `first is a property, not a method`, and `len` can't be assigned (`len can't be changed`).
 - `map`, `flatMap` and `reduce` can't be used as values (`'map' can't be used as a value`). The other members can, as in `let add = nums.push`.
-- On a [constant](/docs/language/constants) list, the members that change it and element assignment are errors.
+- On a [constant](/docs/language/constants) list, the members that change it and element assignment are errors. On a [frozen](#freezing) list they stop the program.
+- `==` on two lists first checks whether both sides are the same list, and if so is `true` without visiting an element. This is guaranteed, so comparing an unchanged list with itself costs the same for a million elements as for one, and it reaches inner lists too. It follows that a list holding a float NaN is `==` to itself, as in Swift, though `[float.nan] == [float.nan]` is `false`.
 
 ## Looping over a list
 
@@ -328,6 +332,37 @@ apple pear fig
 0=apple 1=pear 2=fig 
 [10, 20, 30]
 ```
+
+`indices`, `enumerated()` and the built-in `zip(xs, ys)`, the `(x, y)` pairs of two lists as long as the shorter, give positions and pairs to loop over:
+
+```vex title="pairs.vx"
+fn main() {
+    let names = ["ann", "bo", "cy"]
+    let ages = [31, 25]
+    for i in names.indices {
+        print("{i} ")
+    }
+    println()
+    for (i, name) in names.enumerated() {
+        print("{i}={name} ")
+    }
+    println()
+    for (name, age) in zip(names, ages) {
+        print("{name}:{age} ")
+    }
+    println()
+    println(names.indices, zip(names, ages))
+}
+```
+
+```text title="Output"
+0 1 2 
+0=ann 1=bo 2=cy 
+ann:31 bo:25 
+0..3 [("ann", 31), ("bo", 25)]
+```
+
+In a `for` loop, `indices`, `enumerated()` and `zip` build no list of positions or pairs, so they allocate nothing. A function of your own named `zip` takes precedence over the built-in.
 
 A `for` loop visits the elements the list had when the loop started, as in Go: elements pushed, inserted or removed during the loop don't change what it visits. To change elements while looping, loop over the indexes, as above. See [Control flow](/docs/language/control-flow#over-a-list).
 
@@ -609,6 +644,41 @@ fn main() {
 ```
 
 For a deep copy of nested lists, copy each inner list: `grid.map(fn(row) => row.copy())`. When a list is sent to another [isolate](/docs/concurrency/isolates), it's copied deeply.
+
+### Freezing
+
+`freeze()` makes a list unchangeable from then on, through every name for it, and returns the list itself; `isFrozen` tells whether it is. It takes the same time for any length, since it marks the list rather than copying or visiting it. Maps and sets have both too.
+
+```vex title="freeze.vx"
+const primes = [2, 3, 5, 7]
+
+fn main() {
+    let items = [3, 1, 2].freeze()
+    var mine = items.copy()
+    mine.push(4)
+    println(items.isFrozen, mine.isFrozen, primes.isFrozen)
+    println(items == items, mine)
+    let n = freeze(5)
+    let tags = freeze(["a"])
+    println(n, tags.isFrozen)
+    items.push(4)
+}
+```
+
+```text title="Output"
+true false true
+true [3, 1, 2, 4]
+5 true
+error: can't change a frozen list; change a copy made with .copy()
+ --> freeze.vx:12
+```
+
+- A frozen list fails at the line that changes it, as a constant list does: `push`, `pop`, `insert`, `remove`, `removeWhere`, `clear`, `sort` and setting an element. Reading, `==`, `copy()`, `sorted()` and the other members that make new lists work as before.
+- Freezing is for good: nothing unfreezes a list, and `copy()` gives one that can change. The elements themselves aren't frozen: a frozen `[[int]]` still lets its inner lists change unless they are frozen too.
+- [Constant](/docs/language/constants) lists, maps and sets are frozen, so `primes.isFrozen` is `true`.
+- A list can be frozen inside a loop over it, and stays frozen when the loop ends. Freezing it from the function passed to `sort(by:)` or `removeWhere` stops the program, as changing it does.
+- A copy sent to another isolate is a new list and isn't frozen.
+- The built-in `freeze(x)` does the same for a value of any type, for generic code that doesn't know whether its `T` is a collection. It freezes a list, map or set, or the one an optional holds, and gives `x` back with its own type. Any other value, such as an `int`, a struct or `nil`, is left alone, and so are the collections inside it. The compiler knows each `T`, so `freeze(5)` costs nothing. A function, local or member of your own named `freeze` takes precedence.
 
 ### Converting lists
 

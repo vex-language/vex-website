@@ -5,7 +5,7 @@ description: What comes with every Vex program, from built-in functions, number 
 
 Vex ships with two layers of library code. Built-ins, such as `println`, `int(...)`, `int.parse` and the members of strings, lists, maps, sets and `Bytes`, are part of the language and need no import. Standard modules, such as `vex:math` and `vex:fs`, come with the compiler and are imported by name.
 
-The standard library covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, compression, cryptography, the clock, the process environment, parallel work, networking with TCP, UDP, TLS and HTTP, SQLite databases and key-value storage, MQTT, the pins, I²C and SPI buses and serial ports of boards, and the registers, interrupts, pins, analog inputs, PWM and console of microcontrollers. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
+The standard library covers printing, conversion and parsing, text, collections, binary data, math, files, JSON, dates and times, regular expressions, random numbers, compression, cryptography, the clock, the process environment, running other programs, signals, the collector's counters, parallel work, networking with TCP, UDP, TLS and HTTP, SQLite databases and key-value storage, MQTT, the pins, I²C and SPI buses and serial ports of boards, and the registers, interrupts, pins, analog inputs, PWM and console of microcontrollers. For anything else, reach C libraries through [C interop](/docs/projects/c-interop), or use a [package](/docs/projects/packages).
 
 ## Built-ins
 
@@ -13,15 +13,15 @@ Built-ins are available in every file without an import.
 
 | Kind | Names |
 |---|---|
-| Functions | `print`, `println`, `eprint`, `eprintln`, `input`, `str`, `int`, `float`, `int.parse`, `float.parse`, `panic`, `assert` |
+| Functions | `print`, `println`, `eprint`, `eprintln`, `input`, `str`, `int`, `float`, `int.parse`, `float.parse`, `panic`, `assert`, `zip`, `freeze` |
 | Async functions | `run`, `all`, `any` |
-| Types | `int`, `float`, `bool`, `string`, `Set<T>`, `Bytes`, `Range`, `Error`, `Future<T>`, `Channel<T>` |
+| Types | `int`, `float`, `bool`, `string`, `Set<T>`, `Bytes`, `Range`, `Error`, `Future<T>`, `Channel<T>`, `TaskScope`, `SourceLocation` |
 | Constraints | `Equatable`, `Comparable`, `Hashable`, [`Codable`](/docs/stdlib/json#codable) |
 | String members | `len`, `isEmpty`, `graphemeCount`, `upper`, `lower`, `capitalize`, `contains`, `split`, `replace`, `trim`, `trimStart`, `trimEnd`, `padStart`, `padEnd`, `repeat`, `reversed`, `startsWith`, `endsWith`, `indexOf`, `lastIndexOf`, `count`, `substring`, `chars`, `graphemes`, `lines`, `toBytes` |
 | Number members | `int.max`, `int.min`, `float.infinity`, `float.nan`, `isNaN`, `isFinite`, `toFixed` |
-| List members | `len`, `isEmpty`, `first`, `last`, `push`, `pop`, `insert`, `remove`, `removeWhere`, `clear`, `sort`, `sorted`, `reversed`, `contains`, `indexOf`, `find`, `any`, `all`, `filter`, `map`, `flatMap`, `reduce`, `min`, `max`, `sum`, `join`, `slice`, `copy`, `cast` |
-| Map members | `len`, `isEmpty`, `keys`, `values`, `entries`, `contains`, `remove`, `getOrPut`, `update`, `filter`, `mapValues`, `copy` |
-| Set members | `len`, `isEmpty`, `contains`, `insert`, `remove`, `union`, `intersection`, `subtracting`, `isSubset`, `toList`, `copy` |
+| List members | `len`, `isEmpty`, `first`, `last`, `push`, `pop`, `insert`, `remove`, `removeWhere`, `clear`, `sort`, `sorted`, `reversed`, `contains`, `indexOf`, `find`, `any`, `all`, `filter`, `map`, `flatMap`, `reduce`, `min`, `max`, `sum`, `join`, `slice`, `copy`, `cast`, `indices`, `enumerated`, `freeze`, `isFrozen` |
+| Map members | `len`, `isEmpty`, `keys`, `values`, `entries`, `contains`, `remove`, `getOrPut`, `update`, `filter`, `mapValues`, `copy`, `freeze`, `isFrozen` |
+| Set members | `len`, `isEmpty`, `contains`, `insert`, `remove`, `union`, `intersection`, `subtracting`, `isSubset`, `toList`, `copy`, `freeze`, `isFrozen` |
 | Bytes members | `len`, `isEmpty`, `push`, `append`, `copy`, `toList`, `toHex`, `decodeUtf8`, `Bytes.fromHex` |
 | Range members | `len`, `isEmpty`, `start`, `end`, `contains`, `toList`, `step`, `reversed` |
 | Channel members | `send`, `receive`, `receiveSync`, `close` |
@@ -35,14 +35,17 @@ The full reference, with every signature and edge case, is on [Built-ins](/docs/
 | Module | What it does | Page |
 |---|---|---|
 | `vex:math` | Integer helpers (`abs`, `min`, `max`, `clamp`, `pow`, `gcd`) and float functions from the C math library | [math](/docs/stdlib/math) |
-| `vex:strings` | Building and padding strings: `repeat`, `join`, `padLeft`, `padRight` | [strings](/docs/stdlib/strings) |
+| `vex:strings` | Building and padding strings, and percent-encoding: `repeat`, `join`, `padLeft`, `padRight`, `percentEncode`, `percentDecode` | [strings](/docs/stdlib/strings) |
 | `vex:time` | Reading the clock, sleeping and timeouts in async code: `nanos`, `unix`, `sleep`, `timeout` | [time](/docs/stdlib/time) |
 | `vex:datetime` | Dates and times in UTC or local time, durations, calendar fields and ISO 8601: `now`, `utc`, `parse`, `DateTime`, `Duration` | [datetime](/docs/stdlib/datetime) |
 | `vex:random` | Random numbers, picks and shuffles, and seeded generators: `nextInt`, `nextFloat`, `pick`, `shuffle`, `Random` | [random](/docs/stdlib/random) |
 | `vex:regex` | Finding, replacing and splitting text by pattern: `compile`, `Regex`, `Match` | [regex](/docs/stdlib/regex) |
-| `vex:os` | Arguments, environment variables, the working folder, exit status, shell commands, standard output and error, and the system the program is built for | [os](/docs/stdlib/os) |
+| `vex:os` | Arguments, environment variables, the working folder, exit status, shell commands, standard output and error, signals, a hook for fatal errors, and the system the program is built for | [os](/docs/stdlib/os) |
 | `vex:fs` | Reading, writing and listing files and folders, as text or `Bytes` | [fs](/docs/stdlib/fs) |
 | `vex:json` | Writing Codable structs and enums as JSON and reading them back, and reading JSON of any shape: `encode`, `decode`, `parse`, `write` | [json](/docs/stdlib/json) |
+| `vex:process` | Running other programs without a shell, with their streams piped, inherited or discarded, or on a pseudo-terminal: `start`, `output`, `Process` | [process](/docs/stdlib/process) |
+| `vex:runtime` | The toolchain's version, the collector's counters and idle collections, and snapshots for hot reload: `version`, `stats`, `collect`, `collectIdle` | [runtime](/docs/stdlib/runtime) |
+| `vex:testing` | What the running test knows about itself, for snapshot tests; for test code only: `updateSnapshots`, `testFile`, `testName` | [testing](/docs/stdlib/testing) |
 | `vex:isolate` | Running work in parallel on other cores: `run`, `spawn`, `cores` | [isolate](/docs/stdlib/isolate) |
 | `vex:compress` | gzip, zlib and raw deflate, whole or in pieces, with zlib built in: `encode`, `decode`, `Encoder`, `Decoder` | [compress](/docs/stdlib/compress) |
 | `vex:crypto` | Hashes, HMAC, key derivation, secure random bytes and UUIDs, encryption with `seal` and `open`, and signatures | [crypto](/docs/stdlib/crypto) |
@@ -60,26 +63,28 @@ The full reference, with every signature and edge case, is on [Built-ins](/docs/
 
 ## Importing a module
 
-Write `import` with the module's path in a string at the top of the file. You then reach its names through the last part of the path:
+Write `import` with the module's path in a string at the top of the file. Its `pub` names are then usable without a prefix, and also through the last part of the path:
 
 ```vex title="imports.vx"
 import "vex:math"
 import "vex:strings" as text
 
 fn main() {
-    println(math.max(3, 9))
+    println(max(3, 9), math.min(3, 9))
     println(text.repeat("ab", 3))
 }
 ```
 
 ```text title="Output"
-9
+9 3
 ababab
 ```
 
 - An import belongs to the file it is written in. Other files of the same module import it again if they use it.
-- `as` renames the module for this file. After `import "vex:strings" as text`, the name `strings` is not defined in that file.
-- A module name can't be reused as a variable, parameter or function name in the file, so `math.max` always means the module.
+- `as` renames the module for this file and gives its names only through the new prefix. After `import "vex:strings" as text`, `text.repeat` works, while `repeat` and `strings` are not defined in that file.
+- `show` keeps only the names listed and `hide` leaves the listed ones out: `import "vex:math" hide pi`.
+- A declaration of your own, or a local variable, hides an imported name of the same name. Two imports that give different declarations of one name are an error only where the name is used alone; write it with its prefix there.
+- A module name can't be reused as a variable, parameter or function name in the file, so `math.max` always means the module. A variable may share a name the import gives, such as `let max = 3`, which then hides it in its scope.
 - Importing a module that doesn't exist is a compile error that lists the ones that do:
 
 ```text
@@ -87,7 +92,7 @@ error: unknown module 'vex:maths'
  --> badmod.vx:1:8
   |
 1 | import "vex:maths"
-  |        ^^^^^^^^^^^ the standard library has vex:compress, vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mmio, vex:mqtt, vex:net, vex:os, vex:random, vex:regex, vex:rp2040, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:time
+  |        ^^^^^^^^^^^ the standard library has vex:compress, vex:crypto, vex:datetime, vex:fs, vex:gpio, vex:http, vex:i2c, vex:isolate, vex:json, vex:math, vex:mmio, vex:mqtt, vex:net, vex:os, vex:process, vex:random, vex:regex, vex:rp2040, vex:runtime, vex:serial, vex:spi, vex:sqlite, vex:storage, vex:strings, vex:testing, vex:time
 ```
 
 Using a module without importing it tells you the line to add:

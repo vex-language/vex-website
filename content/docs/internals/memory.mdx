@@ -38,6 +38,13 @@ Every allocation passes the layout of its words: a 64-bit mask with a bit for ea
 - Words that hold an `int` or a `float` are never read by the collector, so a number can't keep an object alive by looking like its address. A word that is a pointer in one enum case and a number in another is read only in objects of the first case.
 - An optional struct or enum is a pointer that is NULL for `nil`; other optionals carry a flag.
 
+### Values outside the heap
+
+Some values are never allocated at all:
+
+- **Value structs.** A small struct whose fields are all `let` and hold numbers, bools, strings, enums whose cases carry no values, optionals of those or other such structs, at most 64 bytes in all, with no `init`, no `lazy let`, no interfaces besides `Equatable`, `Hashable` and `Codable`, and no `===` on it anywhere in the program, becomes a C struct passed by value and stored inline in fields, records, optionals, enum cases and list buffers. A struct of numbers and bools has no pointers, so the collector never looks at it; a string field's text pointer is shifted into the layout of whatever holds the struct. `@valueStruct` checks that a struct qualifies (see [Structs](/docs/language/structs)).
+- **Static objects.** Each enum case that carries no values, each `#callerLocation` call site and each `Type.declaredAt` location is a read-only object made when compiling. The collector skips addresses outside its heap, so it never scans or frees them, and using them allocates nothing.
+
 ### Finding objects
 
 To decide whether a word might point into the heap, the collector checks it against the lowest and highest heap addresses, then looks its page up in a hash table, with a shift and one lookup. Large objects are found by binary search over their sorted addresses. Within a page, the object that contains a given byte is found with a multiplication rather than a division, so pointers into the middle of an object count too.
@@ -61,7 +68,7 @@ A conservative stack can keep a dead object alive when an unrelated number on th
 
 Marks stay set after a collection, so the objects that survived are old.
 
-- A **minor** collection marks only from the roots and from old objects written since the last collection, and stops at anything already marked, so it doesn't trace long-lived data again.
+- A **minor** collection marks only from the roots and from old objects written since the last collection, and stops at anything already marked, so it doesn't trace long-lived data again. Each remembered object is rescanned once per collection however often it was written, so the work follows the young objects and the old objects written, never the whole old heap.
 - A **major** collection clears every mark and traces everything.
 - The **write barrier**: after the compiled code or the runtime stores a pointer into an object (a field, a list element, a map entry, a captured variable), it records the object in the remembered set, which the next minor collection scans again. Plain local variables are roots and need no barrier, and neither do stores of numbers and bools.
 
@@ -73,6 +80,10 @@ Unmarked objects go back onto the free lists of their class. Pages with no live 
 
 A minor collection runs once the young objects reach the size of the heap after the last collection, and never below 4 MB. A major one runs instead once the old objects have doubled since the last major collection, or after 16 minor ones in a row in which the old objects grew by less than a quarter, so that old objects that died are found even when the heap stops growing, as when a screen full of objects is closed.
 
+### Idle collections
+
+An app that draws frames can move the collector's pause out of them. `runtime.collectIdle(deadline)` in Vex, or `vex_collect_idle(deadline)` from a host app, collects only when the heap is at least halfway to its next collection and the pause is predicted to end before the deadline: the recent pause per heap byte, kept apart for minor and major collections, times the heap, times 1.5, plus 0.1 ms. A collection sets the next trigger from the heap it leaves, so an idle collection puts off the one an allocation would start. See [vex:runtime](/docs/stdlib/runtime).
+
 ### Returning memory to the system
 
 At each collection the collector counts the pages it needs: those in use, and those the young objects may fill before the next collection. A major collection keeps as many as were needed at any collection since the last major one, and gives the memory of the other empty pages back to the system: with `madvise` (`MADV_FREE_REUSABLE` on Apple systems, which the iOS memory limit sees at once, `MADV_DONTNEED` on Linux), or by decommitting it with `VirtualFree` on Windows. The page keeps its addresses and is used again before any new memory is taken.
@@ -81,9 +92,11 @@ Waiting for a major collection, and keeping the most pages needed since the last
 
 ### Isolates
 
-Each isolate is a thread with its own heap and its own collector. The heap's state is one thread-local struct, so an allocation looks up thread-local storage only once. Because no object is shared between heaps, collections never need locks and never stop other isolates. Messages between isolates are deep copies, and channels live outside the heaps.
+Each isolate is a thread with its own heap and its own collector. The heap's state is one thread-local struct, so an allocation looks up thread-local storage only once. Because no object is shared between heaps, collections never need locks and never stop other isolates. Messages between isolates are deep copies. Channels live outside the heaps, and a channel is freed once no isolate can reach it, no receive waits on it and no message on its way holds it.
 
 Constants are the exception: lists, maps and other constant values are built once on the main thread before `main` runs, kept alive for the whole program, and shared read-only with every isolate. The memory an isolate used is freed when it ends.
+
+An `isolate.run` result isn't copied. The worker ends once it returns, so it runs a major collection with its result as the only root and hands its pages, chunks and large objects to the waiting isolate, which adds them to its heap as old objects, in time that doesn't grow with the result's size. The result is copied instead when the worker still has tasks pending or C callbacks it hasn't released, or when it holds a constant.
 
 ## Observing the collector
 
@@ -91,9 +104,12 @@ Three environment variables control the collector in any Vex program, whether ru
 
 | Variable | Effect |
 |---|---|
-| `VEX_GC_STATS=1` | At exit, prints to standard error the number of collections, the total bytes allocated, the peak heap and the live heap, and the memory held from the system then, the most it held, and how much was given back. |
+| `VEX_GC_STATS=1` | At exit, prints to standard error the number of collections, the total bytes allocated, the peak heap and the live heap, the memory held from the system then, the most it held, and how much was given back, the major collections, and the bytes of objects that marking scanned. |
 | `VEX_GC_STRESS=N` | Collects every `N` allocations; `1` collects on every allocation, and every fourth collection is major. The compiler's tests run every program this way to catch objects freed too early. |
+| `VEX_ISOLATE_COPY=1` | Copies every `isolate.run` result instead of moving the worker's heap, to compare the two. |
 | `VEX_GC_VERIFY=1` | Checks at each minor collection that every old object changed to point at a young one is in the remembered set, which would otherwise mean a missing write barrier. The tests set it along with `VEX_GC_STRESS`. |
+
+Programs can read the same counters with `runtime.stats()` from [vex:runtime](/docs/stdlib/runtime), which tests use to check that a piece of code allocates nothing.
 
 This program builds a million two-node cycles, each unreachable after its loop iteration:
 
@@ -120,7 +136,7 @@ VEX_GC_STATS=1 vex run cycles.vx
 ```
 
 ```text title="Output"
-gc: 7 collections, 31250 KB allocated, 4096 KB peak heap, 2578 KB live, 4160 KB from the system, 4160 KB at most, 0 KB given back
+gc: 7 collections, 31250 KB allocated, 4096 KB peak heap, 2578 KB live, 4160 KB from the system, 4160 KB at most, 0 KB given back, 1 major, 0 KB scanned
 499999500000
 ```
 

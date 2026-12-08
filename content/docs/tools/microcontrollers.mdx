@@ -247,7 +247,8 @@ error: index 5 is out of range for a list of length 3
  --> panic.vx:6
 ```
 
-- `os.target` is `.none` and `os.arch` is `.armv6m`. These cases exist only in microcontroller builds, so a `match os.target` in other programs needs no case for them. See [Platform conditionals](/docs/stdlib/os#platform-conditionals).
+- `os.target` is `.none` and `os.arch` is `.armv6m`. Both enums are `@nonExhaustive`, since new systems will come, so a `match os.target` ends with `_` in every program.
+- Builds are optimized for size with `-Os`, or `-Og` with `--debug`; `--opt 1` to `--opt 3` picks another level. See [Platform conditionals](/docs/stdlib/os#platform-conditionals).
 
 ## What isn't supported yet
 

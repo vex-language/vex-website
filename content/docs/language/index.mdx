@@ -78,15 +78,18 @@ These words have a special meaning only in certain places, and are ordinary name
 
 | Word | Special where | Page |
 |---|---|---|
-| `case` | `if value case pattern` | [Patterns](/docs/language/patterns) |
-| `when` | A condition on a `match` arm or `if case` | [Patterns](/docs/language/patterns) |
+| `case` | `value case pattern`, a condition of `if`, `while` and `guard` | [Patterns](/docs/language/patterns) |
+| `when` | A condition on a `match` arm or a `case` condition | [Patterns](/docs/language/patterns) |
 | `get`, `set` | Start a getter or setter in a struct, interface or extension | [Structs](/docs/language/structs) |
 | `didSet` | A block after a field that runs after each assignment | [Structs](/docs/language/structs) |
 | `oldValue` | The previous value inside `didSet` | [Structs](/docs/language/structs) |
 | `operator` | Define an operator in a struct or enum | [Structs](/docs/language/structs#operators), [Enums](/docs/language/enums#operators) |
 | `extension` | Add members to an existing type or interface, at the top level; `extension type` declares a distinct wrapper type | [Extensions](/docs/language/extensions) |
-| `sealed` | `sealed interface`: an interface only its own module can implement | [Interfaces](/docs/language/interfaces#sealed-interfaces) |
-| `export` | `export fn`: a function callable from C | [C interop](/docs/projects/c-interop) |
+| `sealed` | `sealed interface`: an interface only its own package can implement | [Interfaces](/docs/language/interfaces#sealed-interfaces) |
+| `internal` | Before a declaration, member or defaulted parameter: visible only inside its package; `internal(set)` next to `pub` | [Modules](/docs/projects/modules), [Functions](/docs/language/functions#internal-parameters) |
+| `lazy` | `lazy let`: a struct field worked out on its first read and kept | [Structs](/docs/language/structs) |
+| `show`, `hide` | After an `import` or `export` path: the names to keep or leave out | [Modules](/docs/projects/modules) |
+| `export` | `export fn`: a function callable from C; `export "path"` at the top of a file: pass on another module's names | [C interop](/docs/projects/c-interop), [Modules](/docs/projects/modules) |
 | `type` | `extern type`: a C pointer type; `extension type`: a distinct type that wraps one value | [C interop](/docs/projects/c-interop), [Extension types](/docs/language/extensions#extension-types) |
 | `new` | `Type.new`: a constructor as a function value | [Closures](/docs/language/closures#tear-offs) |
 | `self` | The current value inside a method; can't be declared as a name | [Structs](/docs/language/structs) |
@@ -98,7 +101,19 @@ These words have a special meaning only in certain places, and are ordinary name
 | `defer` | `defer { ... }`: a block that runs when the block around it ends | [Control flow](/docs/language/control-flow#defer) |
 | `_` | Skips a value in patterns and loops | [Patterns](/docs/language/patterns) |
 
-The built-in type names (`int`, `float`, `bool`, `string`), the built-in functions (`print`, `println`, `input`, `panic`, `assert`, `str`, `int`, `float`) and `Error` aren't keywords, but they can't be used as names of your own either. See [Basics](/docs/language/basics#reserved-names).
+The built-in type names (`int`, `float`, `bool`, `string`, `void`) and `Error` aren't keywords, but they can't name anything of your own. The built-in functions (`print`, `println`, `eprint`, `eprintln`, `input`, `assert`, `str`, `expect`) can't name a function, type or constant of a module, but fields, methods, enum cases, parameters and local variables may use them, as in Swift and Kotlin: `struct TextField { input: string }`. `panic` stays reserved everywhere. See [Basics](/docs/language/basics#reserved-names).
+
+### Attributes
+
+An attribute goes on the line before a declaration:
+
+| Attribute | Use | Page |
+|---|---|---|
+| `@deprecated("message")` | Warns at each use from another module | [Modules](/docs/projects/modules) |
+| `@nonExhaustive` | An enum that may gain cases: matches in other packages need `_` | [Enums](/docs/language/enums#non-exhaustive-enums) |
+| `@valueStruct` | Checks that a struct is stored inline and passed by value | [Structs](/docs/language/structs) |
+| `@expectFatal("text")`, `@debugOnly` | Before a test: it must stop with a fatal error; it runs only in debug builds | [Testing](/docs/tools/testing) |
+| `@threadStack` | Before an `extern fn`: calls from a task run on the thread's own stack | [C interop](/docs/projects/c-interop) |
 
 ## Pages
 
@@ -123,7 +138,7 @@ The built-in type names (`int`, `float`, `bool`, `string`), the built-in functio
 ### Collections
 
 <Cards>
-  <Card title="Lists" href="/docs/language/lists" description="Indexing, every list member, looping, collection if, for and spread, null-aware elements, copying and converting." />
+  <Card title="Lists" href="/docs/language/lists" description="Indexing, every list member, looping, collection if, for and spread, null-aware elements, freezing, copying and converting." />
   <Card title="Maps" href="/docs/language/maps" description="Keys and values, custom keys, missing keys, adding and removing, getOrPut and update, iteration order." />
   <Card title="Sets" href="/docs/language/sets" description="Set<T> from list literals, insert and remove, union, intersection, subtracting and subsets." />
   <Card title="Bytes" href="/docs/language/bytes" description="Binary data: bytes from lists, hex and strings, slicing, UTF-8 and hex conversion, JSON." />
@@ -133,10 +148,10 @@ The built-in type names (`int`, `float`, `bool`, `string`), the built-in functio
 ### Types you define
 
 <Cards>
-  <Card title="Structs" href="/docs/language/structs" description="Fields, let fields, defaults, init blocks, copy, private(set), methods, toString, equality and hashing, properties, operators and reference semantics." />
-  <Card title="Enums" href="/docs/language/enums" description="Cases with values, methods, raw values, allCases, operators, toString, the .case shorthand and match." />
+  <Card title="Structs" href="/docs/language/structs" description="Fields, let fields, defaults, init blocks, copy, private(set) and pub(init), methods, toString, equality and hashing, properties, lazy fields, value structs, operators and reference semantics." />
+  <Card title="Enums" href="/docs/language/enums" description="Cases with values, methods, raw values, allCases, operators, toString, the .case shorthand, match and @nonExhaustive enums." />
   <Card title="Patterns" href="/docs/language/patterns" description="Matching and taking apart values in match, if case, let and for, type patterns included." />
-  <Card title="Optionals" href="/docs/language/optionals" description="T?, nil, if let, guard let, while let, ?., ?[ ] and ??." />
+  <Card title="Optionals" href="/docs/language/optionals" description="T?, nil, if let, guard let, while let, ?., ?[ ], assignment through them, and ??." />
   <Card title="Errors" href="/docs/language/errors" description="throws, throw, try, catch, try?, typed errors and panics." />
 </Cards>
 
@@ -151,8 +166,8 @@ The built-in type names (`int`, `float`, `bool`, `string`), the built-in functio
 
 ## Beyond the core language
 
-- [Concurrency](/docs/concurrency): `async` and `await` on an event loop, and isolates for parallel work.
-- [Modules](/docs/projects/modules): folders as modules, `pub`, imports and `package.toml`.
+- [Concurrency](/docs/concurrency): `async` and `await` on an event loop, task scopes, and isolates for parallel work.
+- [Modules](/docs/projects/modules): folders as modules, `pub` and `internal`, imports and exports, and `package.toml`.
 - [Standard library](/docs/stdlib): built-in functions and the `vex:` modules.
 - [The vex command](/docs/tools/cli): `run`, `build`, `check` and `emit-c`.
 

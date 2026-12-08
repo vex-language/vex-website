@@ -257,6 +257,7 @@ fn main() {
 ## Errors
 
 ```vex
+@nonExhaustive
 pub enum NetError {
     refused(address: string)
     timeout
@@ -271,6 +272,8 @@ pub enum NetError {
     other(reason: string)
 }
 ```
+
+`NetError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 | Case | When |
 |---|---|

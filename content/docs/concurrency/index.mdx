@@ -20,7 +20,7 @@ Inside one isolate:
 Between isolates:
 
 - Each isolate runs on its own thread, truly in parallel.
-- Values never move between isolates by reference. They are copied, deeply, when an isolate starts, when it returns its result and when they pass through a channel.
+- Values never move between isolates by reference. They are copied, deeply, when an isolate starts and when they pass through a channel. An `isolate.run` result is handed over whole, since the isolate that made it ends, and the caller sees what a copy would give.
 - A `Channel<T>` is the one object every isolate that has it can see: a shared queue of copied messages. Futures and streams stay in the isolate that made them.
 
 ## Async or isolates
@@ -31,6 +31,7 @@ Between isolates:
 | Run several waits at once and collect the results | Call async functions without `await`, then `await all([...])` |
 | Take whichever of several operations finishes first | `await any([...])` |
 | Stop a task whose result is no longer needed | `f.cancel()` |
+| Keep tasks running after the code that started them is cancelled, and stop them together | A `TaskScope` with `launch` and `cancel` |
 | Give up waiting after a time limit | `await time.timeout(f, ms) ?? fallback` |
 | Handle values that arrive over time, one by one | A stream function (`async fn f() -> Stream<T>` with `yield`) and `for await` |
 | Turn callbacks, such as taps, into a stream | `StreamController<T>` with `add` and `close` |

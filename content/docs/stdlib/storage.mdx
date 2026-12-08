@@ -103,6 +103,7 @@ Stores go in the app's folder in the system's place for app data:
 | System | Folder |
 |---|---|
 | macOS | `~/Library/Application Support/<app>` |
+| iOS | `Library/Application Support/<app>` in the app's container |
 | Linux | `$XDG_DATA_HOME/<app>`, or `~/.local/share/<app>` when it isn't set |
 | Windows | `%APPDATA%\<app>` |
 
@@ -125,12 +126,15 @@ VEX_DATA_DIR=$(mktemp -d) vex test
 ## Errors
 
 ```vex
+@nonExhaustive
 pub enum StorageError {
     invalidName(name: string)
     database(error: sqlite.SqliteError)
     decoding(key: string, error: json.JsonError)
 }
 ```
+
+`StorageError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 | Case | When |
 |---|---|

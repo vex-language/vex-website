@@ -185,12 +185,15 @@ refused: more than 1000000 bytes
 ## Errors
 
 ```vex
+@nonExhaustive
 pub enum CompressError {
     corrupt(reason: string)
     truncated
     tooLarge(limit: int)
 }
 ```
+
+`CompressError` is `@nonExhaustive`, since later versions may add cases, so a `match` on it ends with a `_` arm.
 
 | Case | When |
 |---|---|
@@ -209,6 +212,7 @@ fn main() {
                 truncated => println("cut short: {e}")
                 corrupt(reason) => println("damaged: {reason}")
                 tooLarge(limit) => println("over {limit} bytes")
+                _ => println("{e}")
             }
             continue
         }

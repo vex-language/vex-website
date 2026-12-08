@@ -1,6 +1,6 @@
 ---
 title: Testing
-description: Writing test blocks and _test.vx files, checking values with expect, running them with vex test, ./..., -filter and -timeout, the test clock, the exact output format, how each test runs in its own process, and the compile errors for misuse.
+description: Writing test blocks and _test.vx files, where tests go in a project (module folders, test/, integration_test/ and bench/), checking values with expect, tests that expect a fatal error, running them with vex test, ./..., -filter, -timeout and --release, snapshot tests, the test clock, tests in a host app, the exact output format, how each test runs in its own process, and the compile errors for misuse.
 ---
 
 Tests are part of the language. A `test` block names a test and holds its code, `expect` checks a condition, and `vex test` builds and runs every test of a project or a file. Other builds, `vex run`, `vex build` and `vex emit-c`, leave tests out, so they cost nothing in the program you ship.
@@ -186,48 +186,119 @@ To stop a test at a failure, because the rest of it would make no sense, use `as
 
 ## Where tests go
 
-Tests can go in any `.vx` file, next to the code they test, or in files whose names end in `_test.vx`.
+Tests can go in any `.vx` file, next to the code they test, or in files whose names end in `_test.vx`, which only `vex test` reads.
 
 | File | Read by `vex test` | Read by other commands |
 |---|---|---|
 | `main.vx`, any `.vx` file | Yes, tests included | Yes, tests left out |
-| `main_test.vx`, any `*_test.vx` file in the project's top folder | Yes | No |
-| `*_test.vx` in a module folder | No | No |
+| `*_test.vx` beside the code, in the top folder or a module folder | Yes | No |
+| `test/**/*_test.vx`, mirroring a module | Yes | No |
+| Modules under `test/`, such as `test/support` | When a test imports them | No |
+| `integration_test/` | Only when named: `vex test integration_test` | No (`vex check` checks them) |
+| `bench/` | No | Run with `vex run bench/<name>.vx` |
 
 - Test files belong to the module of their folder, so tests see every private declaration of it, not only `pub` ones. In the first example, the tests call `add` and `parse`, which aren't `pub`.
 - Imports belong to each file, so a test file imports what it uses, the same way as any other file.
-- Only the tests of the top-level module run: the project's top folder, or the file given to `vex test`. Tests in imported modules, including their `_test.vx` files, are left out, so a project's tests never run the tests of its dependencies.
+- `vex test` runs the tests of every module of the project, each module on its own, so each sees its own private declarations: the root module, then each module folder with tests, with `=== folder` before each and an `ok` or `FAIL` line for each at the end. A project whose only tests are in the root module prints just those. Tests of packages the project depends on never run.
 
 ```text
 shop/
   package.toml
   main.vx
-  main_test.vx
+  main_test.vx       // tests the root module
   prices/
-    prices.vx        // its test blocks don't run
-    prices_test.vx   // never read
+    prices.vx
+    prices_test.vx   // tests prices, sees its private names
 ```
 
-```vex title="main_test.vx"
-import "prices"
+```vex title="prices/prices.vx"
+fn rate() -> int => 20
 
-test "labels whole amounts" {
-    expect(label(1200) == "12.0")
-}
+pub fn withTax(cents: int) -> int => cents + cents * rate() / 100
+```
 
+```vex title="prices/prices_test.vx"
 test "adds tax" {
-    expect(prices.withTax(1000) == 1200)
+    expect(withTax(1000) == 1200)
+    expect(rate() == 20)
 }
 ```
 
 ```text title="vex test"
+=== .
 ✓ labels whole amounts
+
+1 test: 1 passed, 0 failed
+
+=== prices
 ✓ adds tax
 
-2 tests: 2 passed, 0 failed
+1 test: 1 passed, 0 failed
+
+ok    .
+ok    prices
+
+2 folders: 2 passed, 0 failed
 ```
 
-A program built for tests needs no `main`, and its `main` doesn't run.
+`vex test prices` runs one module folder's tests. A program built for tests needs no `main`, and its `main` doesn't run.
+
+### The test folder
+
+Tests can also go in a `test/` folder beside `package.toml` that mirrors the modules, as in Dart: `test/x_test.vx` tests the root module and `test/src/state/x_test.vx` tests `lib/src/state` (or `src/state` without the [`lib/` layout](/docs/projects/packages)). Such a file belongs to the module it mirrors, as if it were in its folder: it sees the module's private declarations, and its folder imports are relative to the module's folder. Only `_test.vx` files are read there.
+
+```text
+ui/
+  package.toml
+  lib/
+    ui.vx
+    src/state/state.vx
+  test/
+    ui_test.vx               // tests package:ui
+    src/state/state_test.vx  // tests lib/src/state, sees its private names
+    support/fakes.vx         // helpers for any test: import "test/support"
+```
+
+- Code that several tests share goes in a module under `test/`, such as `test/support`. A test file anywhere in the project imports it as `import "test/support"`, a path from the project's folder whatever the test's own place. It belongs to the package, so it sees `internal` names. Only tests and bench programs can import it; `vex build`, `vex run` and the package's users never compile it.
+- Tests, and modules under `test/`, can import their own package as its users do, `import "package:ui"` and `import "package:ui/testing"`, to test what the package exports.
+- A public module of a package, such as `package:ui/testing`, may import [`vex:testing`](/docs/stdlib/testing), which makes it test support: tests and the package's bench programs can import it, and importing it from other code is an error.
+- Types declared in test code may implement a [sealed interface](/docs/language/interfaces) of their package, as fakes, but the package's own `match` statements don't count them.
+
+### Integration tests
+
+Tests that drive the whole app as a user would go in an `integration_test/` folder beside `package.toml`, as in Flutter. Each folder in it is a test module of its own: its files, `_test.vx` or not, hold `test` blocks, and they can import the project's own package (`import "package:app"`), `vex:testing`, `test/support` and other folders of `integration_test/` (`import "helpers"`).
+
+```text
+app/
+  main.vx
+  test/main_test.vx
+  integration_test/
+    app_test.vx              // vex test integration_test
+    flows/checkout_test.vx   // vex test integration_test/flows
+    helpers/helpers.vx       // import "helpers"
+```
+
+A plain `vex test` and `vex test ./...` leave `integration_test/` out, since integration tests are meant to run on devices. For now, `vex test integration_test` runs that folder's tests on this computer, `vex test integration_test/flows` a folder inside it, `vex test integration_test/app_test.vx` one file's tests and `vex test integration_test/...` every folder with tests. Running them on a device or emulator is planned (V-407 on the [roadmap](/roadmap) for Android).
+
+### Bench programs
+
+Benchmark programs go in a `bench/` folder beside `lib/` and `test/`. Each `bench/<name>.vx` file, or `bench/<name>/` folder of files with a `main`, is a program that belongs to the package as test code does: it sees `internal` names, imports the package's modules by path or by name (`import "package:ui"`), and can `import "test/support"`.
+
+```vex title="bench/hello.vx"
+import "package:greet"
+import "vex:time"
+
+fn main() {
+    let start = time.nanos()
+    var n = 0
+    for i in 0..100_000 {
+        n += hello("user {i}").len
+    }
+    println("{n} bytes in {(time.nanos() - start) / 1_000_000} ms")
+}
+```
+
+`vex run bench/hello.vx` (or `vex run bench/scroll` for a folder) builds it as `vex build` does, so `os.isDebug` is false and stack traces are left out; `vex run --debug bench/hello.vx` builds it for debugging, and `vex build bench/hello.vx -o hello` writes it. `vex check` checks the bench programs with the package; `vex test`, `vex build` of the package and the package's users never compile them. [`runtime.stats()`](/docs/stdlib/runtime) counts what a piece of code allocates.
 
 ## Running tests
 
@@ -239,40 +310,38 @@ The target works as for the other commands (see [File mode and project mode](/do
 
 | Target | Tests that run |
 |---|---|
-| nothing | The project in the current folder: its top-folder `.vx` and `_test.vx` files |
-| a folder | The project in that folder, which must have a `package.toml` |
-| `file.vx` | The tests in that one file. Other files, `_test.vx` ones included, aren't read |
+| nothing | The project in the current folder: every module with tests, each on its own |
+| a project folder | The project in that folder, which must have a `package.toml` |
+| a module folder, such as `models` or `lib/src/state` | That module's tests, with its tests under `test/` |
+| `main_test.vx` beside `package.toml` | That file's tests, built with the whole project, so they see the rest of the root module |
+| `file.vx` outside a project | The tests in that one file |
+| `integration_test`, `integration_test/...` | The [integration tests](#integration-tests) |
 | `./...` or `dir/...` | Every project folder under the current folder, or under `dir`; see [Every project in a folder](#every-project-in-a-folder) |
 
-A `_test.vx` file usually needs the rest of its project, so run it through the project. Given alone, it is a single-file program, and names from the other files are unknown:
+Given a `_test.vx` file of a project, `vex test` builds the whole project, so the file's tests see the rest of the root module, and runs only that file's tests:
 
 ```sh
 vex test main_test.vx
 ```
 
 ```text title="Output"
-error: unknown function 'add'
- --> main_test.vx:2:12
-  |
-2 |     expect(add(2, 3) == 5)
-  |            ^^^
+✓ adds two numbers
+✗ parses a list
+  main_test.vx:7: expect(xs.len == 2)
+    two items
+    left:  3
+    right: 2
+✗ rejects empty input
+  error: empty input
+✗ reads past the end
+error: index 5 is out of range for a list of length 3
+ --> main_test.vx:18
+  at test "reads past the end" (main_test.vx:18)
 
-error: unknown function 'parse'
- --> main_test.vx:6:18
-  |
-6 |     let xs = try parse("1,2,3")
-  |                  ^^^^^
-
-error: unknown function 'parse'
-  --> main_test.vx:12:18
-   |
-12 |     let xs = try parse("")
-   |                  ^^^^^
-
-3 errors
+4 tests: 1 passed, 3 failed
 ```
 
-`vex test main.vx`, on the other hand, runs the one test inside `main.vx`:
+`vex test main.vx` runs the one test inside `main.vx`:
 
 ```text title="vex test main.vx"
 ✓ adds in the same file
@@ -288,10 +357,14 @@ Tests run in the order they appear, file by file, in the order the files are rea
 |---|---|
 | `-filter text` | Run only the tests whose names contain `text`. The match is exact and case-sensitive |
 | `-timeout seconds` | Fail a test that runs longer than this many seconds (default 30). A whole number of at least 1 |
+| `--update-snapshots` | Ask [snapshot tests](#snapshot-tests) to write their files instead of comparing |
+| `--release` | Build the tests as a plain `vex build` builds a program; see [Release builds of tests](#release-builds-of-tests) |
+| `--archive` | Build the tests into a library for a host app; see [Tests in a host app](#tests-in-a-host-app) |
 | `--debug` | Compile the tests without optimizations and with debug information (`-O0 -g`) |
+| `--opt level` | The C optimization level, `0` to `3` |
 | `--sanitize=list` | Build in sanitizers: `address`, `undefined` and `thread`, comma-separated |
 
-Flags can come before or after the target, and take one dash or two: `-filter adds`, `--filter adds` and `-filter=adds` are the same. `--debug` and `--sanitize` work as for `vex build`; see [Build modes](/docs/tools/cli#build-modes).
+Flags can come before or after the target, and take one dash or two: `-filter adds`, `--filter adds` and `-filter=adds` are the same. `--debug`, `--opt` and `--sanitize` work as for `vex build`; see [Build modes](/docs/tools/cli#build-modes). Tests are optimized with `-O3` unless `--debug` or `--opt` says otherwise, and `os.isDebug` is `true` in them unless `--release` is given.
 
 ```sh
 vex test -filter adds
@@ -322,7 +395,7 @@ File names in the output are shown as they are reached from the target, so runni
 
 ### Every project in a folder
 
-`vex test ./...` runs the tests of every project folder under the current one, as Go's `go test ./...` does: each folder with its own `package.toml`, such as a package and the examples inside it. `vex test packages/...` starts from another folder. The folders are tested one at a time, as `vex test <folder>` would test each, so their output doesn't interleave, and a summary lists each as `ok`, `FAIL`, or `-` when it has no tests:
+`vex test ./...` runs the tests of every project folder under the current one, as Go's `go test ./...` does: each folder with its own `package.toml`, such as a package and the examples inside it, and every module with tests in each. `vex test packages/...` starts from another folder. The folders are tested one at a time, as `vex test <folder>` would test each, so their output doesn't interleave, and a summary lists each module as `ok` or `FAIL`, or a project as `-` when it has no tests:
 
 ```sh
 vex test ./...
@@ -341,7 +414,113 @@ ok    .
 ```
 
 - Folders starting with `.` or `_`, and folders named `testdata`, are skipped, as in Go.
-- The exit status is 1 when any folder fails. Flags such as `-filter` apply to every folder, and a folder where `-filter` matches no test fails.
+- The exit status is 1 when any folder fails. Flags such as `-filter` apply to every folder; a module where `-filter` matches no test is listed with `-` rather than failing.
+- `integration_test/` folders are left out.
+
+## Tests that expect a fatal error
+
+`@expectFatal("text")` on the line before a test makes it pass only when it stops with a fatal runtime error whose message contains the text, as Rust's `#[should_panic(expected = ...)]` does: an index out of range, a `panic`, a failed `assert`, an integer overflow or division by zero, or running out of memory, in the test's own code or in an isolate it started. `@expectFatal` alone accepts any fatal error.
+
+`@debugOnly` runs a test only where `os.isDebug` is `true`, as in a plain `vex test`, for tests of checks that only debug builds make, such as code under `if os.isDebug { ... }`. It goes with `@expectFatal` in either order.
+
+```vex title="zeros.vx"
+import "vex:os"
+
+fn zeros(count: int) -> [int] {
+    if os.isDebug {
+        assert(count >= 0, "negative count {count}")
+    }
+    var xs: [int] = []
+    for _ in 0..count {
+        xs.push(0)
+    }
+    return xs
+}
+
+@expectFatal("out of range")
+test "rejects an index past the end" {
+    let xs = zeros(3)
+    println(xs[5])
+}
+
+@expectFatal("negative count")
+test "makes an empty list" {
+    expect(zeros(0).isEmpty)
+}
+
+@debugOnly
+@expectFatal("negative count")
+test "checks the count in debug builds" {
+    zeros(-1)
+}
+```
+
+```text title="vex test zeros.vx"
+✓ rejects an index past the end
+✗ makes an empty list
+  expected a fatal error containing "negative count", but the test ended without one
+✓ checks the count in debug builds
+
+3 tests: 2 passed, 1 failed
+```
+
+- An `@expectFatal` test fails when it ends without a fatal error, when the message doesn't contain the text (the error is shown below what was expected), or when an `expect` failed before it.
+- An error thrown out of a `throws` test isn't a fatal error, and a crash in C code or a stack overflow fails the test as before. [`os.onFatalError`](/docs/stdlib/os) hooks don't run.
+- Under `vex test --release`, an `@debugOnly` test isn't run: it prints `- name (skipped: debug only)`, the summary counts it, and it doesn't change the exit status.
+
+## Release builds of tests
+
+`vex test --release` builds the tests as a plain `vex build` builds a program: `os.isDebug` is `false`, so `if os.isDebug { ... }` code is left out and tests marked `@debugOnly` are skipped, and stack traces are left out too. Tests are optimized with `-O3` in both modes.
+
+```text title="vex test --release zeros.vx"
+✓ rejects an index past the end
+✗ makes an empty list
+  expected a fatal error containing "negative count", but the test ended without one
+- checks the count in debug builds (skipped: debug only)
+
+3 tests: 1 passed, 1 failed, 1 skipped
+```
+
+- It works with every target, a file, a module folder, a project and `./...`, and with `-filter`, `--update-snapshots` and `--sanitize`, which keeps `os.isDebug` `false`. With `--debug` it is a usage error.
+- A failing `expect` still shows its own file and line and both values. A runtime error shows the line it happened on, without the calls that led there, so an error inside a helper names the helper's line, not the test's.
+
+## Snapshot tests
+
+[`vex:testing`](/docs/stdlib/testing) tells the running test about itself, so a helper can keep what code produces in a file beside the test and compare later runs with it, as Flutter's golden files and Jest's snapshots do. `vex test --update-snapshots` asks helpers to write their files instead of comparing:
+
+```vex title="test/support/snapshots.vx"
+import "vex:fs"
+import "vex:testing"
+
+/// Compares [actual] with the running test's snapshot, or writes it.
+pub fn matchSnapshot(actual: string) throws -> bool {
+    let file = testing.testFile
+    let cut = file.lastIndexOf("/") ?? file.lastIndexOf("\\") ?? 0
+    let path = file[..cut] + "/{testing.testName}.snap"
+    if testing.updateSnapshots {
+        try fs.write(path, actual)
+        return true
+    }
+    return try fs.read(path) == actual
+}
+```
+
+```vex title="test/greet_test.vx"
+import "test/support"
+
+test "greets Ann" throws {
+    expect(try matchSnapshot(hello("Ann")))
+}
+```
+
+```text
+$ vex test --update-snapshots     # writes test/greets Ann.snap
+$ vex test                        # compares with it
+```
+
+- `testing.updateSnapshots` is `true` when the tests run with `--update-snapshots`, which works with every target and with `-filter`.
+- `testing.testFile` is the absolute path of the source file that declares the running test, with the system's own separators, and `testing.testName` the test's name.
+- Only code that `vex test` builds can import `vex:testing`: test files, modules under `test/`, bench programs and the test support modules of a package. Anywhere else it is an error, `vex:testing is only for tests`.
 
 ## The output
 
@@ -356,7 +535,9 @@ ok    .
 | `  stopped with exit status n` | The test ended the process, for example with `os.exit(n)`, without another failure |
 | `  crashed with signal n` | The test's process was killed by a signal, for example from C code |
 | `  timed out after n seconds` | The test ran longer than `-timeout` allows, and was stopped |
-| `n tests: p passed, f failed` | The summary, after a blank line. It says `1 test` for one |
+| `- name (skipped: reason)` | The test didn't run: `debug only` under `--release`, or an `@expectFatal` test in a host app |
+| `  expected a fatal error containing "text", but the test ended without one` | An `@expectFatal` test that didn't stop |
+| `n tests: p passed, f failed` | The summary, after a blank line. It says `1 test` for one, and adds `, s skipped` when tests were skipped |
 | `no tests` | The program has no tests. Exit status 0 |
 | `no tests match 'text'` | `-filter` matched no test. Exit status 1 |
 
@@ -516,11 +697,38 @@ test "dates repeat on every run" {
 - A test starts its clock once. Timers set before it keep the time left until they are due. Async code can't call `advance`, and other isolates keep the real clock.
 - The clock works only in tests run by `vex test`; elsewhere `testClock()` stops the program. Other builds leave its code out, so it costs normal programs nothing.
 
+## Tests in a host app
+
+On iOS, where `vex` can't start programs, tests run inside an app. `vex test --target ios-sim-arm64 --archive` builds them into a static library and a header, as [`vex build --archive`](/docs/tools/cli#libraries-for-a-host-app) builds a program, with `int vex_test_main(int argc, char **argv)` in place of `main`:
+
+```text
+$ vex test --target ios-sim-arm64 --archive calc_test.vx
+Built libcalc_test.a and its header calc_test.h
+Link it with: -lm
+```
+
+```c
+#include "calc_test.h"
+
+int main(int argc, char **argv) { return vex_test_main(argc, argv); }
+```
+
+- `vex_test_main` starts the runtime, runs the tests on the calling thread, prints what `vex test` prints and returns the exit status `vex test` would: 0, 1 when a test failed, 2 for bad arguments. It reads `-filter`, `-timeout` and `--update-snapshots` from its arguments.
+- Without `--target` it builds a library for this system; any `--target` with an operating system works, with `--min-os`, `--release`, `--debug` and `-o`. `vex test --target ios-arm64` without `--archive` is an error suggesting it.
+- iOS can't fork, so the tests run one after another in the host's process. A failing `expect` or a thrown error fails that test and the run goes on, but a runtime error, crash or timeout ends the whole run after naming the test. Tests share the process, so variables outside functions keep what earlier tests set, and `@expectFatal` tests are skipped.
+- A project with tests in several modules builds a library for each module, each with its own `vex_test_main`.
+
+Running tests on an Android device or emulator through `adb` is planned (V-407 on the [roadmap](/roadmap)).
+
+## Debugging a test
+
+An editor's debugger can run tests instead of `main`: a [`vex dap`](/docs/tools/debugging#launch-arguments) launch with `"test": "parse"` debugs the tests whose names contain `parse` (`""` debugs them all), one after another in the debugged process, without a time limit, so breakpoints inside them are hit.
+
 ## Exit status
 
 | Status | When |
 |---|---|
-| 0 | Every test that ran passed, or the program has no tests |
+| 0 | Every test that ran passed, or the program has no tests. Skipped tests don't count |
 | 1 | A test failed, `-filter` matched no test, the tests didn't compile, or, with `./...`, any folder failed |
 | 2 | A usage error, such as an unknown flag, `-filter` or `-timeout` without a value, a `-timeout` that isn't a whole number of seconds, or more than one target |
 

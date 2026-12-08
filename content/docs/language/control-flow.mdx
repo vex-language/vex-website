@@ -179,34 +179,50 @@ big circle, radius 2.5
 on the y axis at 7
 ```
 
-`if case` can't be followed by more conditions after a comma. Put the extra condition in the `when` clause, or nest another `if` inside:
+A `case` condition can also be one of [several conditions](#several-conditions) separated by commas, first, last or in between, in `if`, `else if`, `while` and `guard`. Its names are visible to the conditions after it and to the block, not to its `else`:
 
 ```vex title="ifcasecomma.vx"
 enum Shape {
     circle(radius: float)
-    square(side: float)
+    rect(width: float, height: float)
+}
+
+fn find(id: int) -> Shape? {
+    return if id == 1 { Shape.circle(radius: 2.0) } else if id == 2 { Shape.rect(width: 3.0, height: 3.0) } else { nil }
+}
+
+fn side(s: Shape) -> float {
+    guard s case rect(w, h) when w == h else {
+        return 0.0
+    }
+    return w
 }
 
 fn main() {
-    let s = Shape.circle(radius: 2.0)
-    let big = true
-    if s case circle(r), big {
-        println(r)
+    let ready = true
+    if let shape = find(1), shape case circle(radius: r), r > 1.0, ready {
+        println("radius {r}")
     }
+    if let s = find(2), s case rect(w, h), w == h {
+        println("square {w}")
+    }
+    println(side(Shape.rect(width: 2.0, height: 2.0)), side(Shape.circle(radius: 1.0)))
 }
 ```
 
 ```text title="Output"
-error: if case can't be combined with other conditions
- --> ifcasecomma.vx:9:24
-  |
-9 |     if s case circle(r), big {
-  |                        ^ nest another if inside, or add the condition after when
+radius 2.0
+square 3.0
+2.0 0.0
 ```
+
+- `when` after a `case` condition means the same as a comma condition after it: `x case circle(r) when r > 1, ok` and `x case circle(r), r > 1, ok` are the same test. `when` keeps the guard beside its pattern, and may use only the names bound so far.
+- A `case` condition doesn't have to cover every value, and a later `match` on the same value still checks every case.
+- In a `guard`, the names the pattern binds are visible for the rest of the enclosing block, as with `guard let`.
 
 ## for loops
 
-`for name in sequence` runs its body once per element. The sequence is a range, a list or a map. To read a [stream](/docs/concurrency/async#streams) of values that arrive over time, async code uses `for await x in stream`, which works with `break`, `continue` and patterns like the loops below.
+`for name in sequence` runs its body once per element. The sequence is a range, a list, a map, a set or a string. To read a [stream](/docs/concurrency/async#streams) of values that arrive over time, async code uses `for await x in stream`, which works with `break`, `continue` and patterns like the loops below.
 
 ### Over a range
 
@@ -340,7 +356,8 @@ The pattern must match every element; see [Patterns](/docs/language/patterns).
 - Loop variables can't be assigned: `can't change loop variable 'i'`.
 - Each iteration has its own loop variable, so a [closure](/docs/language/closures) created in the loop keeps the value from its own iteration.
 - A range has no separate index: `for i, x in 0..3` gives `a range has no separate index`.
-- A string isn't a sequence: `for c in "abc"` gives `can't loop over a value of type string`. Loop over `"abc".chars()`.
+- A loop over a string visits each character, as a one-character string: `for c in "héllo"` gives `h`, `é`, `l`, `l`, `o`. The loop builds no list of characters, and neither does `for c in s.chars()`.
+- `for i in xs.indices` counts the positions of a list, `for (i, x) in xs.enumerated()` gives each position with its element, and `for (a, b) in zip(xs, ys)` pairs two lists up to the shorter one's length. In a `for` loop none of them builds a list. See [Lists](/docs/language/lists).
 
 ## while loops
 
@@ -654,7 +671,7 @@ error: unknown name 't'
 
 ## Several conditions
 
-`if`, `while` and `guard` take several conditions and `let` bindings separated by commas. They are checked left to right, each binding is visible to the conditions after it, and the block runs only when every one holds. The first one that fails stops the check, so the ones after it don't run:
+`if`, `while` and `guard` take several conditions, `let` bindings and `case` patterns separated by commas. They are checked left to right, each binding is visible to the conditions after it, and the block runs only when every one holds. The first one that fails stops the check, so the ones after it don't run:
 
 ```vex title="conds.vx"
 struct User {
@@ -725,7 +742,7 @@ fn main() {
 Ann is an adult
 ```
 
-- `if value case pattern` can't be followed by more conditions; see [if case](#if-case).
+- A condition can also be `value case pattern`, which binds the pattern's names for the conditions after it; see [if case](#if-case).
 
 ## defer
 
@@ -898,7 +915,7 @@ Since a line break ends a statement, the returned value must start on the same l
 - Bodies of `if`, `else`, `for`, `while`, `repeat`, `guard` and `defer` always need braces, with `{` on the same line.
 - Conditions must be `bool`, including in `while`: `while condition must be bool, found int`.
 - `else` and the `while` of `repeat { } while` go on the same line as the closing `}`.
-- `if`, `while` and `guard` take several conditions separated by commas; `if case` takes only its `when` clause.
+- `if`, `while` and `guard` take several conditions separated by commas: `bool` conditions, `let` bindings and `case` patterns, in any order.
 - `break name` and `continue name` reach a named loop around them. Names can't repeat the name of a loop around them, and closures start without any.
 - A `defer` block runs when its block ends, last first, and can't leave the code around it.
 - There's no `switch`, `loop`, `do ... while` or C-style `for (i = 0; i < n; i++)`.

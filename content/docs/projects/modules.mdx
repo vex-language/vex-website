@@ -3,7 +3,7 @@ title: Modules and projects
 description: How Vex organizes code into folders as modules, how imports and pub visibility work, and every section and key of package.toml.
 ---
 
-A folder is a module. All `.vx` files in one folder share their names and use each other without imports. A **project** is a folder with a `package.toml` file; its top folder is the **root module**, which holds `main`. Every other folder you import becomes a module of its own.
+A folder is a module. All `.vx` files in one folder share their names and use each other without imports. A **project** is a folder with a `package.toml` file; its top folder is the **root module**, which holds `main` (or its `lib/` folder, in the [package layout](/docs/projects/packages#package-layout-and-exports)). Every other folder you import becomes a module of its own.
 
 There is no `module` or `package` declaration inside source files, and no header files. Where a file lives decides which module it belongs to.
 
@@ -201,20 +201,47 @@ Imports go at the top of a file, before any declaration. There are three forms:
 | `"path"` | A folder of this project, relative to the importing file | `import "models"`, `import "../models"` |
 | `"package:name"` | A package added with `vex get`, or a folder inside it | `import "package:charts"`, `import "package:charts/line"` |
 
-The standard library modules are `vex:crypto`, `vex:datetime`, `vex:fs`, `vex:isolate`, `vex:json`, `vex:math`, `vex:os`, `vex:random`, `vex:regex`, `vex:strings` and `vex:time`. See the [standard library](/docs/stdlib). Packages are covered on [Packages](/docs/projects/packages).
+The standard library modules are listed in the [standard library](/docs/stdlib). Packages are covered on [Packages](/docs/projects/packages).
 
-### The module's name
+### Imported names
 
-Code uses an imported module through its name, which is the last part of the path: `import "util/text"` is used as `text`, and `import "vex:math"` as `math`. `as` gives it another name:
+An import makes the `pub` names of the module usable in the file without a prefix, as in Dart and Swift: `Cart`, `max`, `Kind.tool`, `Pair<string, int>`, in types, calls, patterns, `is` tests and constraints alike. The same rule holds for every import: a folder of the project, a `package:` module and a `vex:` module.
+
+The module's name, which is the last part of the path, also stays usable as a prefix: `import "util/text"` gives `text`, and `import "vex:math"` gives `math`, so `models.Cart` and `Cart` mean the same name. The store example above writes every name with its prefix; this works the same:
 
 ```vex
-import "format" as fmt
-import "vex:strings" as text
+import "vex:math"
+import "models"
+
+fn main() {
+    let cart = Cart(owner: "Ana")            // models.Cart
+    println(max(cart.total(), 10), models.Cart(owner: "Bo").owner)
+}
 ```
 
-Everything from another module is written through that name: `models.Cart`, `models.Kind.tool`, `math.max`, `models.Pair<string, int>`, `fmt.receipt(cart)`. A type from another module works everywhere a type does: in variables, parameters, fields, generic arguments, `[models.Shape]` lists and `extension models.Cart` blocks.
+- `as` renames the import and gives its names **only** through the prefix, as in Dart: after `import "util" as u`, `u.twice(4)` works and `twice` alone is unknown, with the hint `write u.twice: names of a renamed import need the prefix` (the language server offers it as a quick fix).
+- `show` keeps only the names listed and `hide` leaves the listed ones out: `import "package:ui" show Text, Column`, `import "vex:math" as m hide pi`. The list narrows both ways of writing the names, so after `hide max` neither `max` nor `math.max` works (`the import of vex:math leaves out 'max'`); each name in it must be a `pub` name of the module.
+- An import whose path ends in a part that can't be a name, such as `import ".."`, `import "../.."` or `import "my-lib"`, needs no `as` and gives its names only without a prefix. A module in `geo/sub/` can write `import ".."` and use `Point` from `geo/`. Writing the last part as a prefix, as in `my-lib.parse()`, is an error, `'my-lib' can't be used as a name in code`; give the import a name with `as` to write the names that way.
+- A type from another module works everywhere a type does: in variables, parameters, fields, generic arguments, `[Shape]` lists and `extension Cart` blocks.
 
-Why the prefix: you can always tell where a name comes from by reading the line, and two modules can use the same name without clashing.
+**Which name wins.** A name means, in order:
+
+1. a local variable or parameter,
+2. a member of the enclosing type,
+3. a declaration of this module, in any of its files, or one it [exports](/docs/projects/packages#package-layout-and-exports),
+4. a name an import gives.
+
+So a declaration of your own hides an imported one of the same name without a word, and `let max = 3` hides `math`'s `max` in its scope. The built-in names, such as `print`, `str`, `Set`, `Future`, `Channel`, `Stream`, `Bytes`, `run` and `all`, and those of the core module, such as `Iterable`, always mean the built-in over a module's declarations: write `ui.Set` for a package's own `Set`.
+
+Two imports giving different declarations of one name is an error where the name is used alone, never at the imports, so clashes nobody uses are fine. The same declaration reached through two imports, such as one a package exports and a file also imports from its module, isn't a clash:
+
+```text
+error: 'max' is ambiguous: it comes from vex:math and models
+ --> main.vx:9:18
+  |
+9 | fn f() -> int => max(1, 2)
+  |                  ^^^ write math.max or models.max, or hide max in one of the imports
+```
 
 ### How paths are resolved
 
@@ -224,12 +251,12 @@ Why the prefix: you can always tell where a name comes from by reading the line,
 - A module is identified by its folder. Two files that reach the same folder through different paths, such as `"models"` from the root and `"../models"` from `format/`, get the same module.
 - Files in a module are read in alphabetical order.
 - Folders are only read when something imports them. A folder of C code such as `native/` is never mistaken for a module.
-- The last part of the path must be a valid name. A folder called `my-lib` needs `as`: `import "../my-lib" as mylib`.
-- A module can import the root module, as long as it gives it a name: `import ".." as app`. It can then use the root module's `pub` names.
+- When the last part of the path isn't a valid name, as for a folder called `my-lib`, the import gives its names only without a prefix; `import "../my-lib" as mylib` gives them a prefix.
+- A module can import the root module with `import ".."`, and then uses the root module's `pub` names without a prefix; `import ".." as app` writes them as `app.Name`.
 
 ### Import cycles
 
-Modules may import each other, directly or through other modules. There is no ordering problem to solve, because a module is a set of declarations, not code that runs when it is loaded:
+Modules may import each other, directly or through other modules. There is no ordering problem to solve, because a module is a set of declarations, not code that runs when it is loaded. Variables outside functions are set up on their first use, so there is no module start-up order either: a starting value that uses another module's variable sets that one up first.
 
 ```vex title="a/a.vx"
 import "../b"
@@ -331,9 +358,30 @@ error: field 'balance' of bank.Account is private to bank
   |               ^^^^^^^ mark it pub in bank to use it from other modules
 ```
 
+### Shared within a package: `internal`
+
+`internal` in place of `pub`, as in Kotlin, makes a declaration, field, method, getter or setter visible to every module of the same package or project and to no other. A package can share code between its modules without making it part of its API: `internal fn layout()`, `internal tag: int`.
+
+- `pub internal(set) count: int` is read wherever the struct is, and set only by code of its own package, as `private(set)` limits setting to the struct's own methods.
+- A parameter with a default can be `internal` too, so a library takes a value from its own code that apps can't pass. With `pub fn id(key: string, internal at: SourceLocation = #callerLocation) -> View`, an app calls `ui.id("row")` and `at` records the app's line, while `ui.id("row", at: here)` is an error. `internal` on a parameter without a default is an error, since calls from other packages always leave it out. Outside its package such a function can only be called, not used as a value; wrap it in a closure.
+- [`export`](/docs/projects/packages#package-layout-and-exports) never passes internal names on, and [`vex doc`](/docs/tools/doc) leaves them out, internal parameters included.
+- `internal` is a keyword only before a declaration or member on the same line, so it can still name a variable.
+
+Using an internal name from another package is an error:
+
+```text
+error: field 'tag' of ui.State is internal to its package
+ --> main.vx:2:26
+  |
+2 | fn g() -> int => State().tag
+  |                          ^^^ mark it pub instead of internal in src/core to use it from other packages
+```
+
+[Sealed interfaces](/docs/language/interfaces) are sealed to the package too: any module of the package that declares one can implement it, and no other package can.
+
 ### Creating structs from other modules
 
-Another module can create a struct with its constructor only when every private field has a default. `Account` above works, because `balance` and `history` have defaults. Passing a private field is an error, and so is leaving one out that has no default:
+A private field isn't a parameter of the constructor in other modules: it always takes its default there. So another module can create a struct only when every private field has a default. `Account` above works, because `balance` and `history` have defaults. Passing a private field is an error, `field 'y' of lib.Point is private to lib`, and so is leaving one out that has no default:
 
 ```vex
 pub struct Token {
@@ -347,10 +395,12 @@ error: bank.Token can't be created outside bank because field 'secret' is privat
  --> main.vx:4:13
   |
 4 |     let t = bank.Token(id: 1)
-  |             ^^^^^^^^^^ give 'secret' a default or mark it pub, or add a pub static fn that creates it
+  |             ^^^^^^^^^^ give 'secret' a default or mark it pub or pub(init), or add a pub static fn that creates it
 ```
 
-The usual fix is a `pub static fn` that creates it, like `Account.opened`. This is how a module keeps control over how its values are made.
+The usual fix is a `pub static fn` that creates it, like `Account.opened`. This is how a module keeps control over how its values are made. When other modules should give the first value but never read or set it, mark the field [`pub(init)`](/docs/language/structs): `pub(init) secret: string` makes it a parameter of the constructor everywhere while it stays private.
+
+Internal fields follow the same rule outside their package, as in Swift, where a memberwise initializer is no more visible than its fields: `ui.ForEach(items: xs, origin: here)` is an error, `field 'origin' of ui.ForEach is internal to its package, so it isn't a parameter of the initializer here`, and a struct with an internal field that has no default can't be created outside its package.
 
 ### Extensions across modules
 
@@ -437,12 +487,13 @@ Color.primary
 - It goes on functions, structs, enums, interfaces, type aliases, extern types, constants, fields, methods, getters, setters, enum cases and interface requirements. On an extension it marks every member the extension adds. The message is optional: `@deprecated` alone warns without one.
 - Each use from another module is a warning at the use, in `vex build`, `vex run`, `vex check` and the editor. Uses inside the declaring module don't warn, as in Dart, so a library can keep calling its own deprecated code. A type that implements a deprecated interface requirement doesn't warn; calls through the interface do.
 - [`vex doc`](/docs/tools/doc) shows the message above the declaration's doc comment, as `Deprecated: use render() instead`.
-- `@deprecated` is the only attribute.
+
+The other attributes are [`@expectFatal`](/docs/tools/testing) and [`@debugOnly`](/docs/tools/testing), which go before a test, [`@nonExhaustive`](/docs/language/enums), for enums that may gain cases, [`@valueStruct`](/docs/language/structs), which checks that a struct is stored inline, and [`@threadStack`](/docs/projects/c-interop#thread-stack-calls), which goes before an extern function.
 
 ## Name clashes
 
 - **Within a module**, a name can be declared once across all its files. A second `fn helper()` in another file of the same folder gives `function 'helper' is already declared on line 5`.
-- **Between modules**, there are no clashes: names from other modules are always written with a prefix, so `models.Item` and `shop.Item` can exist side by side.
+- **Between modules**, `models.Item` and `shop.Item` can exist side by side. A file that imports both and writes `Item` alone gets the [ambiguity error](#imported-names); `models.Item`, or `hide Item` in one import, settles it. A declaration of the file's own module wins over an imported one.
 - **Between imports**, two imports in one file can't have the same name. Rename one with `as`:
 
   ```text
@@ -453,7 +504,7 @@ Color.primary
     |        ^^^^^^^^^^^^^ rename one: import "util/models" as other
   ```
 
-- **Between an import and a declaration**, a file that imports `math` can't declare a function, struct or variable called `math`. This keeps `math.max` meaning the module, always:
+- **Between an import and a declaration**, a file that imports `math` can't declare a function, struct or variable called `math`. This keeps `math.max` meaning the module, always. A name the import gives, such as `max`, may be declared: the declaration hides it.
 
   ```text
   error: 'math' is an imported module and can't be used as a function name
@@ -474,13 +525,13 @@ Color.primary
 - Lists may span several lines and may end with a trailing comma.
 - `#` starts a comment, except inside quotes.
 
-Anything else, such as numbers, booleans or nested tables, is not accepted in `[package]` and the `[c]` sections.
+`[package]`, `[c]` and `[deploy]` take strings and lists of strings, apart from `thread-stack = true` or `false` and the inline tables of `bind`. `[platforms]` takes the numbers of Android API levels, and `[app]` and the [sections packages own](#sections-packages-own) take any value: a string in quotes, a number, `true` or `false`, a list or an inline table.
 
 ```toml
 [package]
 name = "store"            # required
-version = "0.1.0"
-vex = "0.1"
+version = "1.2.0+7"       # version name 1.2.0, build number 7
+vex = ">=0.2.0"           # the toolchain versions it works with
 description = "A small shop"
 repository = "https://github.com/you/store"
 license = "MIT"
@@ -504,6 +555,15 @@ frameworks = ["AppKit"]
 sources = ["native/clipboard_x11.c"]
 libs = ["X11"]
 
+[platforms]
+ios = "17.0"
+
+[app]
+title = "Store"
+
+[app.ios]
+bundle-id = "com.example.store"
+
 [dependencies]
 charts = { git = "https://github.com/ann/charts", version = "0.3.1" }
 
@@ -516,8 +576,9 @@ charts = { git = "https://github.com/ann/charts", version = "0.3.1" }
 <TypeTable
   type={{
     name: { type: 'string', description: 'The package name. Required. Letters, digits and _, not starting with a digit and not a keyword. vex build names the executable after it.' },
-    version: { type: 'string', description: 'The package version, such as "0.1.0". Recorded but not used yet.' },
-    vex: { type: 'string', description: 'The Vex version the package needs, such as "0.2". Recorded but not checked yet.' },
+    version: { type: 'string', description: 'The package version, such as "0.1.0". An app\'s version may end in its build number, "1.2.0+7" (see below).' },
+    vex: { type: 'string', description: 'The vex toolchain versions the package works with, such as ">=0.2.0". Checked before every build (see below).' },
+    owns: { type: '[string]', description: 'Sections of package.toml the package owns in the apps that use it, such as ["assets"] (see below).' },
     description: { type: 'string', description: 'A one-line description. Accepted and ignored.' },
     repository: { type: 'string', description: 'The source repository URL. Accepted and ignored.' },
     license: { type: 'string', description: 'The license. Accepted and ignored.' },
@@ -527,6 +588,32 @@ charts = { git = "https://github.com/ann/charts", version = "0.3.1" }
 
 Keys must sit under a `[package]` header. A `name = "..."` line before any header doesn't count, and the file is reported as having no name.
 
+#### Toolchain version
+
+The `vex` key says which versions of vex the package works with, as Dart's `environment: sdk:` does:
+
+```toml
+[package]
+name = "ui"
+version = "0.3.0"
+vex = ">=0.2.0"          # or ">=0.2.0 <0.4.0", or "0.2"
+```
+
+- A constraint is one or more terms separated by spaces, all of which must hold: `>=`, `>`, `<=` or `<` followed by a version, or a plain version, which works as a dependency's `version` does (the same major version, and not older), so `"0.2"` accepts `0.2.0` up to, not including, `1.0.0`. Anything else, such as `"^0.2.0"` or `">=0.2.0, <0.4.0"`, is an error at the value.
+- `vex check`, `vex build`, `vex run` and `vex test` check the constraint of the project and of every package it uses, directly or not, against the running toolchain before anything is type checked. One it doesn't meet stops the command, naming the package, the toolchain and the folder it is installed in:
+
+  ```text
+  error: package:ui 0.3.0 needs vex >=0.2.0, but this is vex 0.1.0 (/opt/vex-0.1.0); install a matching toolchain
+   --> ../ui/package.toml:3:7
+  ```
+
+- A dev build, `0.2.0-dev+<commit>`, counts as its release `0.2.0`, with a one-line note when only that makes the constraint pass. Dev builds made by the SDK build are numbered by their commit count, `0.2.0-dev.1431+<commit>`, so a package that needs an unreleased feature can name the first build that has it: `vex = ">=0.2.0-dev.1431"`. A release is newer than all of its dev builds.
+- `vex new` writes `vex = ">=<version>"` with the toolchain's version when it is a release, and no `vex` key from a dev build. Programs read the toolchain's version as `runtime.version` from `vex:runtime`.
+
+#### Versions and build numbers
+
+An app's `version` can end in its build number, `version = "1.2.0+7"`, as in Flutter's `pubspec.yaml`: `1.2.0` is the version name people see and `7` the build number the app stores compare (1 when left out; a whole number from 1 to 2100000000). Package versions are compared without it, so `1.2.0+7` meets `version = "1.2"`.
+
 ### `[c]`
 
 C and Objective-C code built into the program, and libraries to link. Every value is a list of strings. See [C interop](/docs/projects/c-interop) for how to use them.
@@ -535,9 +622,13 @@ C and Objective-C code built into the program, and libraries to link. Every valu
   type={{
     sources: { type: '[string]', description: 'Files compiled and linked into the program: .c, Objective-C .m, or already built .o and .a files. Paths are relative to the project, use /, and must stay inside it.' },
     libs: { type: '[string]', description: 'Libraries to link, by name without -l: "z" links -lz.' },
-    frameworks: { type: '[string]', description: 'Apple frameworks to link, by name: "Foundation" links -framework Foundation. macOS only.' },
+    frameworks: { type: '[string]', description: 'Apple frameworks to link, by name: "Foundation" links -framework Foundation. macOS and iOS only.' },
     flags: { type: '[string]', description: 'Extra flags for the C compiler. Only some forms are allowed; see below.' },
     headers: { type: '[string]', description: 'C headers that extern const declarations read their values from, by a path inside the project or a name the C compiler finds, such as "sqlite3.h". The C standard headers are always included.' },
+    host: { type: '[string]', description: 'C and Objective-C files that stay in the app across reloads of a reloadable library; other builds compile them as sources.' },
+    exports: { type: '[string]', description: 'C symbols kept exported from shared libraries, whose other C symbols are hidden.' },
+    bind: { type: '[table]', description: 'Headers that vex bind c turns into Vex declarations on each build.' },
+    'thread-stack': { type: 'bool', description: 'Whether the package\'s extern functions run on the thread\'s own stack when called from a task. On by default in [c.android] sections.' },
   }}
 />
 
@@ -556,9 +647,9 @@ Allowed flags are:
 
 Flags that could load code into the compiler, pass options to other tools or write files are refused, such as `-fplugin=...`, `-o` or `-Xlinker`. `-I` and `-L` folders must be relative and inside the project; they are made absolute before the C compiler runs.
 
-### `[c.macos]`, `[c.linux]` and `[c.windows]`
+### `[c.macos]`, `[c.linux]`, `[c.windows]`, `[c.ios]`, `[c.android]` and `[c.<target>]`
 
-C code for one operating system. Each section takes the same keys as `[c]`. When the program is built for that system, its lists are added to those of `[c]`, and the sections for other systems are ignored, including their source files. The program is built for the system the compiler runs on, or the one `vex build --target` names (see [Cross builds](/docs/tools/cross-builds)). See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
+C code for one operating system, or for one target in a section named after it, such as `[c.ios-sim-arm64]`, `[c.android-armv7]` or `[c.linux-arm64]`. Each section takes the same keys as `[c]`. When building for a target, the lists of `[c]` come first, then those of its system's section, then those of its own; the sections for other systems and targets are ignored, including their source files. The program is built for the system the compiler runs on, or the one `vex build --target` names (see [Cross builds](/docs/tools/cross-builds)). See [C code for one system](/docs/projects/c-interop#c-code-for-one-system).
 
 ### `[deploy]`
 
@@ -572,6 +663,62 @@ The board [`vex deploy`](/docs/tools/cross-builds#deploying-to-a-board) sends th
   }}
 />
 
+### `[platforms]`
+
+The oldest systems a package supports. An app gets the highest each of its packages asks for, directly or through other packages, unless its `[app]` table sets the key itself:
+
+```toml
+[platforms]              # in a package
+ios = "17.0"             # the oldest iOS version
+android-min = 24         # Android SDK levels
+android-target = 34
+android-compile = 35
+```
+
+```toml
+[app]                    # in the app: overrides what its packages ask for
+ios = "18.0"
+android-min = 26
+```
+
+Other keys in `[platforms]` are errors. When packages ask for different values, the highest wins and `vex check` prints a note naming each, such as `note: ios: using 18.0 from pay over 17.0 by maps`.
+
+### `[app]`
+
+An app built with an app framework keeps the framework's settings in `[app]` and any `[app.<name>]` table, such as `[app.ios]`. These tables belong to the framework: vex checks only their TOML syntax and passes them on to the framework's tools, so the framework documents the keys. The exceptions are the platform keys above, which vex reads from `[app]`.
+
+`vex build --print-app-info --json [project]` prints the version and platforms for other tools, building nothing, leaving out keys nothing sets; `--build-name 1.3.0` and `--build-number 12` replace the version name and build number, as for a CI build:
+
+```text
+$ vex build --print-app-info --json
+{"versionName":"1.2.0","buildNumber":7,"ios":"17.0","androidMin":26}
+```
+
+[`vex build --xcode`](/docs/tools/cross-builds) writes the same version and iOS version into Xcode's settings.
+
+### Sections packages own
+
+A package can own sections of the `package.toml` of the apps that use it, such as a UI framework's `[assets]`, by listing them in the `owns` key of its own `[package]`:
+
+```toml
+[package]                # in the framework's package.toml
+name = "ui"
+owns = ["assets"]
+```
+
+```toml
+[assets]                 # in an app that depends on ui
+images = ["images", "icons/app.png"]
+
+[assets.fonts]
+"Inter Bold" = { file = "fonts/inter.ttf", weight = 700 }
+```
+
+- A project may use a section, and any `[name.sub]` table under it, when a package it depends on, directly or through other packages, owns it, and so may the package itself. vex checks only the TOML syntax, as for `[app]`; the package documents the keys.
+- Anywhere else it stays an error, `unknown section [assets]`. When another package of the build owns the name, the hint says so: `[assets] is owned by package:ui; add it as a dependency`.
+- A package can't own a section vex reads itself (`package`, `c`, `deploy`, `dependencies`, `dev-dependencies`, `platforms` or `app`), and two packages of one build owning the same name is an error naming both.
+- The package's tools read the tables with `vex build --print-app-info --json`, which adds a `sections` object keyed by section name, each with the owning package and its values as JSON.
+
 ### `[dependencies]` and `[dev-dependencies]`
 
 `[dependencies]` lists the packages the project uses, one per line, as `name = { git = "...", version = "..." }` with an optional `path`. `vex get` writes these lines, and the exact versions go to `package.lock`. See [Packages](/docs/projects/packages). `[dev-dependencies]` is accepted, and its contents are skipped without being checked.
@@ -584,11 +731,13 @@ Mistakes in `package.toml` are reported like compile errors, with the line and a
 |---|---|
 | No `name` in `[package]` | `the project file needs a package name` |
 | Invalid name, such as `"my-app"` or `"fn"` | `'my-app' isn't a valid package name` |
-| Unknown section, such as `[tools]` | `unknown section [tools]` |
+| Unknown section, such as `[tools]`, that no package of the build owns | `unknown section [tools]` |
 | Unknown key in `[package]` | `unknown key 'author' in [package]` |
 | Unknown key in `[c]` | `unknown key 'include' in [c]` |
 | Unknown key in `[c.macos]` | `unknown key 'include' in [c.macos]` |
-| Unknown target, such as `[c.ios]` | `unknown target 'ios'` |
+| Unknown target, such as `[c.mars]` | `unknown target 'mars'` |
+| A `vex` constraint the toolchain doesn't meet | `package:ui 0.3.0 needs vex >=0.2.0, but this is vex 0.1.0 (...)` |
+| A `vex` value that isn't a constraint | `'^0.2.0' isn't a vex version constraint` |
 | A `[package]` value without quotes | `the value of 'name' must be a string in quotes` |
 | A `[c]` value that isn't a list | `the value of 'libs' must be a list of strings` |
 | A key set twice | `'name' is already set on line 2` |
@@ -608,7 +757,7 @@ error: unknown key 'author' in [package]
  --> package.toml:3:1
   |
 3 | author = "me"
-  | ^^^^^^ known keys are name, version, vex, description, repository, license, homepage
+  | ^^^^^^ known keys are name, version, vex, owns, description, repository, license, homepage
 ```
 
 ```text
@@ -616,7 +765,7 @@ error: unknown section [tools]
  --> package.toml:3:1
   |
 3 | [tools]
-  | ^^^^^^^ use [package], [c], [dependencies] or [dev-dependencies]
+  | ^^^^^^^ use [package], [c], [deploy], [dependencies], [dev-dependencies], [platforms], [app], or a section a package you depend on owns
 ```
 
 ```text
@@ -624,15 +773,15 @@ error: unknown key 'include' in [c]
  --> package.toml:4:1
   |
 4 | include = ["x"]
-  | ^^^^^^^ known keys are sources, libs, frameworks and flags
+  | ^^^^^^^ known keys are sources, host, libs, frameworks, flags, headers, exports, bind and thread-stack
 ```
 
 ```text
-error: unknown target 'ios'
+error: unknown target 'mars'
  --> package.toml:4:1
   |
-4 | [c.ios]
-  | ^^^^^^^ use [c.macos], [c.linux], [c.windows]
+4 | [c.mars]
+  | ^^^^^^^^ use [c.macos], [c.linux], [c.windows], [c.ios], [c.android], or a target such as [c.ios-arm64]
 ```
 
 ## Rules and edge cases
@@ -649,7 +798,8 @@ Import errors and their messages:
 | `import "../outside"` | `'../outside' is outside the project` |
 | `import "missing"` | `no folder 'missing'` |
 | `import "empty"` | `folder 'empty' has no .vx files` |
-| `import ".."` | `'..' can't be used as a name in code` |
+| `my-lib.parse()` after `import "my-lib"` | `'my-lib' can't be used as a name in code` |
+| `import "package:ui/src/core"` from another package | `module 'src/core' is private to package 'ui'` |
 
 Using names from other modules:
 
@@ -661,12 +811,15 @@ Using names from other modules:
 | `lib.Secret` for a private type | `'Secret' is private to lib` |
 | `lib.nothere()` | `lib has no 'nothere'` |
 | `math.abs(2)` without importing `vex:math` | `unknown name 'math'` |
+| `twice(4)` after `import "util" as u` | `unknown function 'twice'`, with the hint `write u.twice` |
+| `max(1, 2)` with two imports that give `max` | `'max' is ambiguous: it comes from vex:math and models` |
+| `s.tag` for an internal field, from another package | `field 'tag' of ui.State is internal to its package` |
 | `let lib = 3` in a file that imports `lib` | `'lib' is an imported module and can't be used as a variable name` |
 | `println(text)` for a module | `'text' is a module, not a value` |
 
 Other rules:
 
-- A project needs a `main` function in its root module: `no main function`.
+- `vex run` and `vex build` need a `main` function in the root module: `no main function`. `vex check` doesn't, so a package checks without one.
 - A project folder needs at least one `.vx` file at its top level: `vex: no .vx files in em`.
 - A `pub` function may return a private type. Callers can use the value, but can't write its type's name.
 
@@ -676,8 +829,9 @@ Other rules:
 |---|---|---|---|---|
 | Unit of code | folder | folder (package) | file (library) | target (module) |
 | Import | `import "models"` | `import "app/models"` | `import 'models.dart';` | `import Models` |
-| Use a name | `models.Cart` | `models.Cart` | `Cart` | `Cart` |
+| Use a name | `Cart` or `models.Cart` | `models.Cart` | `Cart` | `Cart` |
 | Export a name | `pub` | Capital letter | no leading `_` | `public` |
+| Package-wide | `internal` | `internal/` folder | `src/` folder | `internal` |
 | Cycles | allowed | not allowed | allowed | not allowed |
 
 ## See also

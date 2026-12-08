@@ -34,6 +34,7 @@ export function homeOptions(): BaseLayoutProps {
       { text: 'Examples', url: '/docs/examples', active: 'nested-url' },
       { text: 'Benchmarks', url: '/benchmarks' },
       { text: 'Roadmap', url: '/roadmap' },
+      { text: 'Vex UI', url: 'https://ui.vexlang.org', external: true },
       { type: 'button', text: 'Install', url: '/docs/install', icon: <Download />, secondary: true },
     ],
   };

@@ -1,6 +1,6 @@
 ---
 title: Debugging
-description: Debugging Vex in an editor with the vex dap debug adapter, building with --debug so lldb and gdb show the Vex source, setting breakpoints by .vx line, stepping, reading variables and call stacks, and where the generated C still shows through.
+description: Debugging Vex in an editor with the vex dap debug adapter, debugging tests, building with --debug so lldb and gdb show the Vex source, --opt and incremental debug builds, setting breakpoints by .vx line, stepping, reading variables and call stacks, and where the generated C still shows through.
 ---
 
 A program built with `vex build --debug` carries debug information that points at your `.vx` files. A debugger such as lldb or gdb shows the Vex source, stops at breakpoints set by `.vx` line, and steps from statement to statement.
@@ -68,6 +68,9 @@ Call stack           Locals
 | `cwd` | The folder it runs in |
 | `env` | More environment variables, such as `{"DEBUG": "1"}` |
 | `stopOnEntry` | Stop at the start of `main` |
+| `test` | Debug the tests whose names contain this text instead of `main`, all of them for `""`. They run one after another in the debugged process, without a time limit, so breakpoints inside them are hit |
+
+In VS Code, the **Debug Test** links above each test and the debug profile in the Testing view set `test` for you.
 
 <Tabs items={['VS Code', 'Neovim']}>
   <Tab value="VS Code">
@@ -124,6 +127,16 @@ Kept the C code in app.c
 `--debug` turns off optimizations (`-O0 -g` instead of `-O3`), so every variable keeps its value and each statement runs in order. It also turns on [stack traces](/docs/tools/runtime-errors#stack-traces). The generated C is kept next to the program as `app.c`, for the code that comes from no Vex statement, such as the runtime. On macOS, clang writes the debug information into `app.dSYM` beside the program; keep it there.
 
 `vex run --debug` and `vex test --debug` build the same way, but in a temporary folder, so use `vex build --debug` for a program you want to open in a debugger.
+
+`--opt 0` to `--opt 3` sets the C optimization level apart from `--debug`: `vex build --debug --opt 2 app.vx` keeps `os.isDebug`, stack traces and debug information but optimizes, as a debugger allows, with some values shown as optimized out.
+
+### Incremental debug builds
+
+On macOS and iOS, builds at `-O0` or `-O1`, which every `--debug` build is without `--opt`, `--reloadable` and `--xcode` libraries included, compile each module's C, the shared helpers and the runtime as separate translation units, in parallel, and keep their objects in the build cache. A build after an edit compiles only the modules whose C changed.
+
+- A unit's object is reused while its C, the flags, the compiler and the C files the build includes are unchanged. The cache keeps at most 256 MiB, dropping the objects used longest ago, and the runtime's declarations are precompiled once per compiler and flags.
+- Optimized builds stay one unit, so the C compiler can inline across modules.
+- `VEX_INCREMENTAL=0` builds every program as one unit, and `VEX_INCREMENTAL=all` splits optimized builds too.
 
 ### Breakpoints and stepping
 

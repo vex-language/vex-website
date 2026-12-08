@@ -1,0 +1,104 @@
+---
+title: vex:runtime
+description: API reference for vex:runtime, which names the toolchain that built the program, reads the garbage collector's counters and pauses, runs collections now or between frames, and, through vex:runtime/reload, carries state across a hot reload.
+---
+
+`vex:runtime` tells a program about the runtime it runs on: the toolchain version that built it, and the garbage collector's counters, for tests, benchmarks and apps that want the collector's pauses to fall between frames. `vex:runtime/reload` carries values from one build of a program to the next during hot reload.
+
+```vex title="runtime.vx"
+import "vex:runtime"
+
+struct Item {
+    name: string
+}
+
+const banner = "built with vex {runtime.version}"
+
+fn main() {
+    println(banner.startsWith("built with vex "))
+
+    let before = runtime.stats()
+    var items: [Item] = []
+    for i in 0..1000 {
+        items.push(Item(name: "item {i}"))
+    }
+    let used = runtime.stats().since(before)
+    println(used.allocations >= 1000, used.allocatedBytes > 0)
+
+    runtime.collect()
+    println(runtime.stats().majorCollections >= 1)
+}
+```
+
+```text title="Output"
+true
+true true
+true
+```
+
+## Summary
+
+| Declaration | What it is for |
+|---|---|
+| `runtime.version` | A string constant naming the toolchain that built the program |
+| `runtime.stats()` | The collector's counters for the calling isolate, as a `GcStats` |
+| `after.since(before)` | The counts between two snapshots |
+| `runtime.collect()` | Runs a major collection now |
+| `runtime.collectIdle(deadlineNs)` | Collects only if it is due and the pause fits before the deadline |
+| `reload.snapshot(value)`, `reload.restore<T>(bytes)`, `reload.shapeOf<T>()` | State carried across a hot reload, in `vex:runtime/reload` |
+
+## The toolchain version
+
+`runtime.version` is the version `vex version` prints for the toolchain that built the program: a release such as `1.2.0`, or `0.1.0-dev+d7be702` for a build from unreleased sources (`-dirty` when the checkout had changes, plain `0.1.0-dev` when the commit isn't known). It is a constant, so it works in other constants, as in `const banner = "built with vex {runtime.version}"`.
+
+## Collector counters
+
+`runtime.stats()` gives a `GcStats` for the calling isolate. Each isolate has its own heap, so the counters cover only that isolate.
+
+| Field | Meaning |
+|---|---|
+| `allocations`, `allocatedBytes` | Objects and bytes allocated since the isolate started |
+| `collections` | Collections run, minor and major |
+| `majorCollections` | Major collections, which trace every live object |
+| `liveBytes` | Bytes of objects still live after the last collection |
+| `heapBytes` | Memory the heap holds from the system now |
+| `idleCollections` | Collections `collectIdle` ran |
+| `triggeredCollections` | Collections an allocation started once the heap reached its trigger |
+| `lastPauseNs`, `maxPauseNs`, `p99PauseNs` | The last and longest pause, and the pause no more than 1 in 100 collections exceeded, in nanoseconds (estimated to within a fifth) |
+
+`after.since(before)` gives the counts between two snapshots, keeping the later one's live and heap bytes and pauses. A snapshot doesn't count its own allocation, so `runtime.stats().since(before).allocations` is exactly the objects allocated since `before`. A test can check this way that code meant to allocate nothing per element, such as a loop over a list, really doesn't.
+
+`runtime.collect()` runs a major collection now, freeing every object that can't be reached.
+
+## Collecting between frames
+
+`runtime.collectIdle(deadlineNs)` collects only when the heap is at least halfway to its next collection and the pause is predicted to end before `deadlineNs`, a time on the clock of [`time.nanos()`](/docs/stdlib/time), and returns whether it did. An app calls it when a frame finishes early, with the time the next one starts, so the pause falls between frames instead of inside one.
+
+- The prediction is the collector's recent pause per heap byte, kept apart for minor and major collections, times the heap, times 1.5, plus 0.1 ms. Before any collection has been timed it assumes 1 ns a byte.
+- A collection sets the next trigger from the heap it leaves, so an idle one puts off the collection an allocation would start.
+- A deadline already past never collects.
+
+A program built as a library for a host app calls the same thing from C as `vex_collect_idle`; see [C interop](/docs/projects/c-interop).
+
+## Hot reload snapshots
+
+`vex:runtime/reload` lets a framework move the state it keeps, such as a view tree's state objects, from one build of a program to the next as bytes, when an app reloads its code while it runs. It is for debug builds: in a release build `snapshot` and `restore` give `nil`, `shapeOf` gives 0 and no snapshot code is generated, so a framework may import it and call it under `if os.isDebug`.
+
+```vex
+import "vex:runtime/reload"
+
+let bytes = reload.snapshot(state)                  // Bytes?
+let restored: AppState? = reload.restore(bytes)     // nil if any type changed shape
+```
+
+- `reload.snapshot(value)` gives `Bytes?` holding every value reachable from `value`: structs, enums, lists, maps, sets, strings, numbers, bools, `Bytes`, ranges, optionals, records and interface values. An object reached twice is written once, so sharing and cycles come back as they were, and `===` holds where it held before.
+- It gives `nil` when the values hold a function, a future, a task, a channel, a stream, a C handle or pointer, an extern struct, a `Type` or an `AnyHashable`, which can't leave the runtime that made them.
+- `reload.restore<T>(bytes)` rebuilds the values in the running build's heap without running `init` blocks or `didSet`, and gives `nil` when the bytes are damaged or any type in them changed shape. Frozen collections come back unfrozen, and `lazy let` fields are worked out again on their first read.
+- `reload.shapeOf<T>()` gives that shape as an `int`: a hash of the type's qualified name and, for every struct, enum and interface it reaches, field names, order and types, enum cases and their values, and type arguments. A reload that changed only functions restores everything; renaming, adding, removing, reordering or retyping a field anywhere rejects the whole snapshot, and the framework starts that state afresh.
+- The three are called through the module's name, as in `reload.snapshot(x)`. The bytes are meant only for the next build on the same machine, not for storage.
+
+## See also
+
+- [Memory](/docs/language/memory)
+- [Memory management internals](/docs/internals/memory)
+- [vex:time](/docs/stdlib/time)

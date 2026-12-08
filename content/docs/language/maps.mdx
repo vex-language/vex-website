@@ -1,6 +1,6 @@
 ---
 title: Maps
-description: Creating maps, key and value rules, structs, enums and records as keys, reading missing keys, adding, replacing and removing entries, getOrPut, update, filter and mapValues, every map member, iteration order, equality, reference semantics, copying and null-aware entries.
+description: Creating maps, key and value rules, structs, enums and records as keys, reading missing keys, adding, replacing and removing entries, getOrPut, update, filter and mapValues, every map member, iteration order, equality, reference semantics, copying, freezing and null-aware entries.
 ---
 
 A map, written `[K: V]`, stores values under unique keys. Reading a key gives an optional, since the key may be missing, so a missing key can never crash your program. Maps keep their entries in the order the keys were first added, and like lists they are shared references.
@@ -283,7 +283,7 @@ pear 0
 | `m.mapValues { v in ... }` | A new map with the same keys, in the same order, and what the function returns as values. The function can't return an optional |
 | `m.entries` | The entries as a list of `({K key, V value})` records, in order |
 
-- `getOrPut`, `update`, `remove` and `clear` change the map, so they can't be used on a [constant](/docs/language/constants) map. `filter`, `mapValues` and `entries` leave it as it is.
+- `getOrPut`, `update`, `remove` and `clear` change the map, so they can't be used on a [constant](/docs/language/constants) map, and fail on a frozen one, as setting a key does. `filter`, `mapValues` and `entries` leave it as it is.
 - `filter` and `mapValues` visit the entries there were at the start, as a `for` loop does.
 - `update` never adds a key. To count with it, add the key when the result is `nil`: `if m.update(k, fn(n) => n + 1) == nil { m[k] = 1 }`. In an `if` condition the function goes in the parentheses, since a `{` there starts the body.
 
@@ -299,6 +299,7 @@ pear 0
 | `m.remove(key)` | `V?` | Removes the entry; returns its value or `nil`. |
 | `m.clear()` | | Removes every entry. |
 | `m.copy()` | `[K: V]` | A new map with the same entries. |
+| `m.freeze()`, `m.isFrozen` | `[K: V]`, `bool` | Makes the map unchangeable and returns it; whether it is. See [Freezing](/docs/language/lists#freezing). |
 | `m.entries` | `[({K key, V value})]` | A new list of the entries, in order. A property. |
 | `m.getOrPut(key) { ... }`, `m.update(key) { ... }` | `V`, `V?` | Read and change one entry; see [Helpers](#helpers). |
 | `m.filter(f)`, `m.mapValues(f)` | `[K: V]`, `[K: U]` | New maps; see [Helpers](#helpers). |
@@ -335,7 +336,8 @@ true false
 | `m.keys()` | compile error: `keys is a property, not a method` |
 | `m.len = 3` | compile error: `len can't be changed` |
 | `m.get(k)`, `m.has(k)`, `m.set(k, v)`, `m.delete(k)` | compile errors with hints: use `m[k]`, `.contains(k)`, `m[k] = v`, `.remove(k)` |
-| changing a constant map | compile error, or `can't change a constant map; change a copy made with .copy()` when reached through another name |
+| changing a constant map | compile error, or `can't change a frozen map; change a copy made with .copy()` when reached through another name, since constant maps are frozen |
+| changing a map frozen with `freeze()` | `can't change a frozen map; change a copy made with .copy()` when the program runs |
 
 ## Looping
 
@@ -400,7 +402,7 @@ fn main() {
 true false false
 ```
 
-The values must be comparable with `==` themselves.
+The values must be comparable with `==` themselves. When both sides are the same map, `==` is `true` without visiting an entry; this is guaranteed, so comparing an unchanged map with itself costs the same at any size.
 
 ## Maps are shared references
 

@@ -115,7 +115,7 @@ fn line(t: tasks.Task) -> string {
 }
 ```
 
-Imports go at the top of the file and belong to that file only. `"vex:strings"` is a standard library module. `"../tasks"` is a project folder, given relative to the importing file. Names from another module are written through the module's name: `tasks.TaskList`, `strings.join`.
+Imports go at the top of the file and belong to that file only. `"vex:strings"` is a standard library module. `"../tasks"` is a project folder, given relative to the importing file. An import makes the module's `pub` names usable as they are, `TaskList` and `join`, or through the module's name, `tasks.TaskList` and `strings.join`. This page writes the prefix, so you can see where each name comes from; see [Imported names](/docs/projects/modules#imported-names).
 
 `line` has no `pub`, so it is private to `report`.
 

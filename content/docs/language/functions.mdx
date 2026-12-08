@@ -1,6 +1,6 @@
 ---
 title: Functions
-description: Declaring functions, parameters and result types, => bodies, named and default arguments, recursion, local functions, static functions, and how arguments are passed.
+description: Declaring functions, parameters and result types, => bodies, named and default arguments, caller locations, internal parameters, recursion, local functions, static functions, and how arguments are passed.
 ---
 
 Functions are declared with `fn`, take typed parameters, and give their result type after `->`. At the call site, any argument can be named, and parameters can have defaults, so calls stay readable without builder objects or overloads.
@@ -215,6 +215,52 @@ fn main() {
 - A default can't refer to other parameters: `fn f(a: int, b: int = a + 1)` gives `unknown name 'a'`. It can use constants, literals, other functions and interpolation.
 - A parameter with a default can come before one without. The later ones must then be named whenever the earlier one is left out: with `fn pad(a: int = 1, b: int)`, call `pad(b: 2)` or `pad(3, 4)`.
 - Defaults belong to the declared function. A function stored in a variable takes every argument: see [Closures](/docs/language/closures).
+
+### Caller location
+
+A parameter that defaults to `#callerLocation` gets the place of each call that leaves it out, as a `SourceLocation`, as Swift's `#fileID` and `#line` defaults do. Logging, assertion and test helpers use it to report the line that called them:
+
+```vex title="caller.vx"
+fn check(ok: bool, at: SourceLocation = #callerLocation) {
+    if !ok {
+        println("check failed at {at}")
+    }
+}
+
+struct Event {
+    name: string
+    origin: SourceLocation = #callerLocation
+}
+
+fn main() {
+    let total = 0
+    check(total > 0)
+    let e = Event(name: "start")
+    println(e.origin.line, e.origin.file)
+}
+```
+
+```text title="Output"
+check failed at caller.vx:14:5
+15 caller.vx
+```
+
+- `SourceLocation` is a built-in struct with `file`, `line` and `column`, which prints as `file:line:column`. It is `Hashable` and `Codable`, and can be created like any struct: `SourceLocation(file: "a.vx", line: 1, column: 1)`.
+- `file` is relative to the project folder, with forward slashes on every system: `main.vx`, `lib/cart.vx`, `test/cart_test.vx`. A program of one file gives its file name, and a package's files start with `package:` and the package's name, as in `package:charts/lib/line.vx`.
+- `line` and `column` are where the call starts, counted from 1; for `cart.add(item)` that is the `c` of `cart`.
+- A struct field defaulting to `#callerLocation` gets the place where the struct is created, since fields are the parameters of its constructor.
+- A function only sees its own caller. To report its caller's caller, take a `SourceLocation` parameter of its own and pass it on, as in `log(msg, at: at)`.
+- Each call site's location is made once, when compiling, as a read-only object outside the heap, so filling it in allocates nothing and the same call site always gives the same object.
+- `#callerLocation` must be the whole default value. Anywhere else, such as `let here = #callerLocation`, is an error: `#callerLocation can only be the default value of a parameter or field`.
+
+### Internal parameters
+
+In a package, a parameter with a default can be marked `internal`, so the package's own code can pass it and other packages can't. With `pub fn id(key: string, internal at: SourceLocation = #callerLocation) -> View`, an app calls `ui.id("row")` and `at` records the app's line, while `ui.id("row", at: here)` is an error, `parameter 'at' of ui.id is internal to its package, so it isn't an argument here`.
+
+- It works for functions, methods, static and extension methods and generic functions. Outside the package a trailing block skips the parameter, so `pub fn each(times: int, body: fn(), internal at: SourceLocation = #callerLocation)` is called as `ui.each(3) { ... }`.
+- `internal` on a parameter without a default is an error, and so is `internal` on a parameter of an interface method or of an extern, export or local function.
+- Outside its package, a function with an internal parameter can only be called, not used as a value; wrap it in a closure instead. `vex doc` leaves internal parameters out of the package's signatures.
+- See [Modules](/docs/projects/modules) for `internal` on declarations and fields.
 
 ## Calling mistakes
 
@@ -529,7 +575,7 @@ Methods, `static` members and getters are covered on the [Structs](/docs/languag
 - Parameter names in one function must differ: `parameter 'a' is declared twice`.
 - A function with a result type and no `return` on some path: `missing return: f must return int`.
 - Without `-> T`, a function returns nothing, even with an `=>` body.
-- Function names can't be keywords or built-in function names such as `print` or `str`.
+- Function names can't be keywords or built-in function names such as `print` or `str`. Parameters, methods and local functions may use a built-in function's name, which hides the built-in in their scope: `fn show(input: string, str: int)` is called `show(input: "a", str: 1)`. `panic` is reserved everywhere.
 - A local variable can shadow a function's name for the rest of its block.
 - Local functions are declared before use, capture the variables around them, and can't have default parameter values or type parameters yet.
 - `main` takes no parameters and returns nothing; see [Basics](/docs/language/basics#program-structure).

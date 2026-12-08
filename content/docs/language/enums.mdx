@@ -1,6 +1,6 @@
 ---
 title: Enums
-description: Enums with plain cases and cases that carry values, the .case shorthand, methods, Self and static members, raw values, case names and allCases, equality and ordering, operators, printing with toString, and exhaustive match.
+description: Enums with plain cases and cases that carry values, the .case shorthand, methods, Self and static members, raw values, case names and allCases, equality and ordering, operators, printing with toString, exhaustive match, and @nonExhaustive enums.
 ---
 
 An enum is a type whose value is exactly one of a fixed list of cases. A case can be a plain name, like `red`, or carry values, like `circle(radius: float)`. Together with [`match`](#matching-on-an-enum), enums let the compiler check that your code handles every possibility.
@@ -398,6 +398,41 @@ error: case 'circle' is already handled on line 10
 
 Arms with a `when` condition don't count toward exhaustiveness, since the condition may be false.
 
+### Non-exhaustive enums
+
+`@nonExhaustive` before an enum says it may gain cases in a later version, as Rust's `#[non_exhaustive]` and the enums of Swift's library modules do. A `match` on it in another package needs a `_` arm, so adding a case later doesn't break the packages that use it:
+
+```vex
+// In package ui:
+@nonExhaustive
+pub enum TitleDisplay {
+    inline
+    large
+}
+
+// In an app:
+let height = match display {
+    inline => 44
+    large => 96
+    _ => 44
+}
+```
+
+Without the `_` arm, the app's match is an error:
+
+```text
+error: a match on ui.TitleDisplay needs a _ arm, since it is @nonExhaustive and may gain cases
+ --> main.vx:5:13
+  |
+5 |     let h = match display {
+  |             ^^^^^ add _ => ... as the last arm
+```
+
+- Inside the declaring package, in any of its modules, matches stay exhaustive, so the package is told where to handle a case it adds. A `_` after every case is allowed there too, rather than reported as never reached.
+- The rule holds for nested patterns: a match on `(TitleDisplay, bool)`, or a `let` pattern that names one case, needs `_` as well. `if case` and `guard case` work as for any enum.
+- The standard library's enums that will grow are `@nonExhaustive`: `os.Target`, `os.Arch`, `os.Signal`, `process.Signal`, `process.Stdio`, `serial.Parity`, `compress.Format`, `mqtt.Status`, `mqtt.Packet` and the error enums `NetError`, `HttpError`, `MqttError`, `ProcessError`, `SqliteError`, `StorageError`, `CompressError` and `JsonError`. Enums whose cases are fixed by what they model, such as `json.Json` and `sqlite.Value`, stay exhaustive.
+- `vex doc` and the editor show `@nonExhaustive enum` in the signature, and the editor's quick fix for a match missing `_` adds `_ => panic("unhandled case")` as the last arm.
+
 ## Methods
 
 Enums can have methods, getters and static members, like structs. Inside a method, `self` is the enum value, and the usual way to use it is `match self`:
@@ -633,6 +668,25 @@ true false true
 true
 ```
 
+Each case that carries no values is one read-only object made when compiling, outside the heap, so `.fill`, `Size(rawValue:)`, `allCases`, JSON decoding and isolate messages give it without allocating, and every use of it is the same object. In an enum whose other cases carry values, `===` tells them apart:
+
+```vex title="identity.vx"
+enum Size: Equatable {
+    fill
+    fixed(value: float)
+}
+
+fn main() {
+    println(Size.fill === Size.fill)
+    println(Size.fixed(value: 1) == Size.fixed(value: 1), Size.fixed(value: 1) === Size.fixed(value: 1))
+}
+```
+
+```text title="Output"
+true
+true false
+```
+
 There's no conversion from an enum to a number: `int(Level.high)` is reported as `can't convert Level to int`. Use [raw values](#raw-values) for that.
 
 ## Operators
@@ -795,7 +849,7 @@ fn main() {
 - A case without values is written without `()`; a case with values must be called.
 - `.case` needs an expected type.
 - The values a case carries are read with `match` or `if case`, never with `.`.
-- A `match` on an enum must name every case or end with `_`. A `_` after all cases are named is an error, and so is an arm that repeats a case.
+- A `match` on an enum must name every case or end with `_`. A `_` after all cases are named is an error, and so is an arm that repeats a case. A match on a `@nonExhaustive` enum of another package always needs `_`.
 - Arms with `when` don't count toward covering a case.
 - `==`, `!=`, ordering, map keys and `Hashable` work without declaring anything only when no case carries values. Otherwise list `Equatable` or `Hashable`, or define `operator ==` and `operator <`.
 - Enum values never change. Enums can't have setters or define `[]=`, and their constants must be `static const`.

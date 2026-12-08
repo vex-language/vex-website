@@ -246,7 +246,8 @@ true false true
 true
 ```
 
-- `===` works on structs, lists, maps, sets, `Bytes`, interface values, C handles, enums whose cases carry values, and functions. Any struct can use it, whether or not it has `==`.
+- `===` works on structs, lists, maps, sets, `Bytes`, interface values, C handles, enums whose cases carry values, and functions. Any struct can use it, whether or not it has `==` A case without values of such an enum is one object wherever it is used, so `Size.fill === Size.fill` is `true`.
+- `==` on a list, map, set, `Bytes`, enum with values or struct with a derived `==` first checks whether both sides are the same object, and if so is `true` without visiting an element or field. This is guaranteed, not an optimization that may come and go: comparing an unchanged value with itself costs the same for a million elements as for one, and it reaches inside, so two lists holding the same inner lists compare those in constant time. It follows that a list holding a float NaN is `==` to itself, as in Swift, though `[float.nan] == [float.nan]` is `false`. A struct that writes its own `operator ==` decides for itself.
 - Ints, strings and other values have no identity: `n === 1` gives `'===' compares references, but an int is a value`, with the hint `use == to compare values`.
 - `===` has the same precedence as `==`, and doesn't chain either.
 
@@ -449,10 +450,11 @@ fallback ran
 - The right side of `??` can be `return`, `throw`, `break` or `continue`, which leaves when the left side is `nil`: `let n = int.parse(text) ?? return 0`. See [Leaving early](/docs/language/optionals#leaving-early).
 - `x?.name` is `nil` when `x` is `nil`, and otherwise the member wrapped in an optional. A call through `?.`, such as `user?.greet()`, runs only when `user` isn't `nil`.
 - `xs?[i]` is `nil` when `xs` is `nil`, and otherwise `xs[i]` as an optional; an index out of range still stops the program. See [Optional indexing](/docs/language/optionals#optional-indexing).
+- `a?.b = c`, `a?[i] = c` and compound forms such as `a?.n += 1` assign only when `a` isn't `nil`, and then the right side is worked out. See [Assigning through optionals](/docs/language/optionals#assigning-through-optionals).
 
 ## Type tests
 
-`x is T` asks whether an interface value holds a `T`, and `x as? T` gives it as a `T`, or `nil`. Both are covered on the [Types](/docs/language/types#type-tests) page.
+`x is T` asks whether an interface value holds a `T`, and `x as? T` gives it as a `T`, or `nil`. An optional interface value is unwrapped first, so for `nil` `is` is `false` and `as?` gives `nil`. Both are covered on the [Types](/docs/language/types#type-tests) page.
 
 ```vex
 if shape is Circle { println(shape.radius) }

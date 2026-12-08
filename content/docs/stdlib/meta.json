@@ -1,1 +1,1 @@
-{"title": "Standard library", "pages": ["index", "built-ins", "math", "strings", "time", "datetime", "random", "regex", "os", "fs", "json", "compress", "crypto", "isolate", "net", "http", "sqlite", "storage", "gpio", "i2c", "spi", "serial", "mqtt", "mmio", "rp2040"]}
+{"title": "Standard library", "pages": ["index", "built-ins", "math", "strings", "time", "datetime", "random", "regex", "os", "process", "fs", "json", "compress", "crypto", "isolate", "runtime", "net", "http", "sqlite", "storage", "testing", "gpio", "i2c", "spi", "serial", "mqtt", "mmio", "rp2040"]}

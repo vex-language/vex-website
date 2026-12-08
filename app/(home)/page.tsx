@@ -9,6 +9,7 @@ import { Performance } from '@/components/home/performance';
 import { Interop } from '@/components/home/interop';
 import { Devices } from '@/components/home/devices';
 import { Platforms } from '@/components/home/platforms';
+import { VexUi } from '@/components/home/vex-ui';
 import { Pipeline } from '@/components/home/pipeline';
 import { RoadmapSummary } from '@/components/home/roadmap-summary';
 import { Closing } from '@/components/home/closing';
@@ -41,6 +42,7 @@ export default function HomePage() {
         <Glance />
         <Performance />
         <Platforms />
+        <VexUi />
         <Interop />
         <Devices />
         <Pipeline />
