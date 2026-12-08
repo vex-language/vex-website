@@ -1,0 +1,71 @@
+---
+title: vex:testing
+description: API reference for vex:testing, which tells the running test its name, its file and whether vex test runs with --update-snapshots, for snapshot tests and other test helpers. Only test code can import it.
+---
+
+`vex:testing` tells the running test about itself, so a helper can keep what code produces in a file beside the test and compare later runs with it, as Flutter's golden files and Jest's snapshots do. Only code that `vex test` builds can import it.
+
+| Declaration | Meaning |
+|---|---|
+| `testing.updateSnapshots` | `true` when the tests run with `vex test --update-snapshots`, so helpers write their files instead of comparing |
+| `testing.testFile` | The absolute path of the source file that declares the running test, with the system's own separators (`\` on Windows), so it can go straight to `vex:fs` |
+| `testing.testName` | The running test's name, as written after `test` |
+
+## A snapshot helper
+
+A helper shared by the tests goes in a module under `test/`, such as `test/support`:
+
+```vex title="test/support/snapshots.vx"
+import "vex:fs"
+import "vex:testing"
+
+/// Compares [actual] with the running test's snapshot, or writes it.
+pub fn matchSnapshot(actual: string) throws -> bool {
+    let file = testing.testFile
+    let cut = file.lastIndexOf("/") ?? file.lastIndexOf("\\") ?? 0
+    let path = file[..cut] + "/{testing.testName}.snap"
+    if testing.updateSnapshots {
+        try fs.write(path, actual)
+        return true
+    }
+    return try fs.read(path) == actual
+}
+```
+
+```vex title="test/greet_test.vx"
+import "test/support"
+
+test "greeting" throws {
+    expect(try matchSnapshot(greet("Ann")))
+}
+```
+
+```sh
+vex test --update-snapshots     # writes test/greeting.snap
+vex test                        # compares with it
+```
+
+`--update-snapshots` works with every target of `vex test`: a file, a module folder, a project and `./...`, and with `-filter`.
+
+## Who can import it
+
+- Test files (`_test.vx`) and modules under `test/`, such as `test/support`.
+- A public module of a package, such as `package:ui/testing`. That makes the module test support: tests and the package's `bench/` programs can import it, `vex check` of the package accepts it, and importing it from other code is an error, `package:ui/testing uses vex:testing, so only tests can import it`.
+- Bench programs, directly. Outside a test, `updateSnapshots` is `false` and `testFile` and `testName` are empty.
+
+Anywhere else, such as the root module or `lib/src`, importing it is an error:
+
+```text
+error: vex:testing is only for tests
+ --> main.vx:1:8
+  |
+1 | import "vex:testing"
+  |        ^^^^^^^^^^^^^ import it only from code that vex test builds, such as _test.vx files and test/ modules
+```
+
+In a test library built with `vex test --archive`, `testFile` is the path the file had when the library was built. The iOS Simulator sees the Mac's files, so snapshot helpers work there as on the Mac; on a device that path doesn't exist, and reading or writing it throws as for any missing file.
+
+## See also
+
+- [Testing](/docs/tools/testing)
+- [vex:fs](/docs/stdlib/fs)
