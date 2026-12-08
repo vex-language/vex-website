@@ -48,7 +48,7 @@ fn main() {
 }
 ```
 
-`vex run .` builds and runs it. The library and its headers come from the system: on macOS the SDK has SQLite and libcurl, and on Debian or Ubuntu they come from `apt install libsqlite3-dev libcurl4-openssl-dev`. Code for one system goes in `[c.linux]`, `[c.macos]` or `[c.windows]`.
+`vex run .` builds and runs it. The library and its headers come from the system: on macOS the SDK has SQLite and libcurl, and on Debian or Ubuntu they come from `apt install libsqlite3-dev libcurl4-openssl-dev`. Code for one system goes in `[c.linux]`, `[c.macos]`, `[c.windows]`, `[c.ios]` or `[c.android]`, and code for one target in a section such as `[c.linux-arm64]`.
 
 ## 3. Generate the declarations
 

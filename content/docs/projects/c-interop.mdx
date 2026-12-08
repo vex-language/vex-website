@@ -724,7 +724,8 @@ The C compiler must be clang: `CC`, or the clang of the Vex SDK. A header the C 
 | Any other `char **` or `const char **` parameter | A string out-parameter: a wrapper returns it as `string?`, beside the C result, in a record such as `(int, {string? errmsg})` |
 | A function pointer followed by its `void *` context | A `fn(...)` [callback](#callbacks), or `async fn(...)` with `--async`; a `const void *` or `const uint8_t *` followed by a `size_t` in one is `Bytes` |
 
-- Functions, constants and fields keep their C names. Types are named in UpperCamelCase, with `as "c_name"` when the C name differs: `geom_shape` becomes `GeomShape as "geom_shape"`.
+- Functions, constants, fields and parameters keep their C names. Types are named in UpperCamelCase, with `as "c_name"` when the C name differs: `geom_shape` becomes `GeomShape as "geom_shape"`.
+- A function or constant whose name is a Vex keyword or built-in gets `_` added, with `as "c_name"` keeping the C name. A field or parameter gets it only for a keyword or a built-in type name, such as `string_`, since members and locals may use the names of built-in functions such as `input` and `str`.
 - A pointer result that can be `NULL` is optional, such as `GeomShape?`.
 - Every declaration is `pub`, so a module can hold the generated file and other modules can use it, or wrap it as in [Wrapping C in a module](#wrapping-c-in-a-module).
 - What can't be bound is listed in a comment at the end, one line per name with the reason, such as a pointer to an extern struct (`geom_bounds` above) or a `long double`. Declare those by hand or wrap them in C.
@@ -935,18 +936,25 @@ true
 |---|---|---|
 | `sources` | `.c`, `.m`, `.o` and `.a` files, relative to the project | the file paths; `.m` files with `-x objective-c -fobjc-arc` |
 | `libs` | library names, such as `"z"` or `"sqlite3"` | `-lz`, `-lsqlite3` |
-| `frameworks` | Apple framework names, such as `"Foundation"` | `-framework Foundation` (macOS only) |
+| `frameworks` | Apple framework names, such as `"Foundation"` | `-framework Foundation` (macOS and iOS only) |
 | `flags` | allowed compiler flags | as written, with `-I` and `-L` folders made absolute |
 | `headers` | C headers for [`extern const`](#c-constants), by a path inside the project or a name the C compiler finds | `#include` lines in the generated C |
 | `bind` | Headers to [generate declarations](#binding-on-build) from on build: `{ header, prefix, out }` entries | `#include` lines, and a `.vx` file written by `vex bind c` |
+| `host` | C and Objective-C files that stay in the app across reloads of a [reloadable library](#reloadable-libraries) | compiled as `sources` in other builds |
+| `exports` | C symbols a [shared library](#libraries-for-a-host-app) keeps exported | hidden otherwise |
+| `thread-stack` | `true` or `false`: whether the package's extern functions run on the [thread's stack](#thread-stack-calls) when called from a task | |
 
 Allowed flags are `-D`, `-U`, `-O`, `-std=`, `-W` warning flags, `-f` and `-m` options, and `-I` or `-L` folders inside the project. The full list, and every error message, is on [Modules and projects](/docs/projects/modules).
 
 A [package](/docs/projects/packages#c-code-in-a-package)'s `[c]` section works the same way in every program that imports it, whether it comes from git or from a path, with paths relative to the package. Its sources are compiled with its own flags only, once for each build mode and target, and kept in the build cache until the source, a header in the package's folder or the flags change. Its `-I`, `-D`, `-U` and `-L` flags also apply to the program's own C, which includes the package's headers, and its libraries and frameworks are linked into the program.
 
+**Debug builds.** When `os.isDebug` is true (`vex run`, `vex test` without `--release`, and any build with `--debug`), the project's C and Objective-C sources, those of its packages and the generated C are compiled with `VEX_DEBUG` defined to `1`; a plain `vex build` and `vex test --release` leave it undefined. C code tests it with `#ifdef VEX_DEBUG`, as Vex code tests `os.isDebug`, rather than with `__OPTIMIZE__`, which follows the optimization level instead.
+
+**Only the C a program calls.** A package's C, and the C and system libraries of a standard library module such as `vex:crypto`, `vex:net` or `vex:sqlite`, are built in only when code the program runs calls one of its extern functions. Code in a branch that is never taken, such as `if os.isDebug { ... }` in a release build, doesn't count, so a module used only there adds no C, frameworks or libraries to the program. A package stays in whenever this can't be told: when its `[c]` section lists `exports` or `host` sources, or when the project has C sources of its own, which may call it.
+
 ### C code for one system
 
-C code that only one operating system needs goes in a `[c.macos]`, `[c.linux]` or `[c.windows]` section. These take the same keys as `[c]`. When the program is built for that system, their lists are added to those of `[c]`; the sections for other systems are ignored.
+C code that only one operating system needs goes in a `[c.macos]`, `[c.linux]`, `[c.windows]`, `[c.ios]` or `[c.android]` section, and code for one target in a section named after it, such as `[c.ios-sim-arm64]`, `[c.android-armv7]` or `[c.linux-arm64]`. These take the same keys as `[c]`. When building for a target, the lists of `[c]` come first, then those of its system's section, then those of its own; the sections for other systems are ignored.
 
 <Files>
   <Folder name="sysinfo" defaultOpen>
@@ -1026,13 +1034,13 @@ Built on macOS, it prints:
 - `common.c` and `-DSCALE=2` from `[c]` are used everywhere. On macOS, `system_mac.c` is added and `CoreFoundation` is linked; on Linux, `system_linux.c` is added instead.
 - `console_code_page` exists only in the Windows source. The call compiles everywhere because `if os.target == .windows` is decided when the program is compiled: on other systems that branch generates no C, so nothing refers to the missing function. See [Platform conditionals](/docs/stdlib/os#platform-conditionals).
 - Sources are checked only for the system being built, so a missing file in `[c.linux]` goes unnoticed on macOS.
-- Putting `frameworks` in `[c.macos]` keeps the project building on Linux, where frameworks in `[c]` fail: `frameworks in package.toml (Foundation) can only be linked on macOS`.
-- Any other target name is an error: `unknown target 'ios'`, with the hint `use [c.macos], [c.linux], [c.windows]`.
+- Putting `frameworks` in `[c.macos]` keeps the project building on Linux, where frameworks in `[c]` fail: `frameworks in package.toml (Foundation) can only be linked on macOS and iOS`.
+- Any other name is an error: `unknown target 'mars'`, with the hint `use [c.macos], [c.linux], [c.windows], [c.ios], [c.android], or a target such as [c.ios-arm64]`.
 - The program is built for the system the compiler runs on, unless `vex build --target` names another; the sections follow the target. See [Cross builds](/docs/tools/cross-builds).
 
 ### How the program is built
 
-`vex run` and `vex build` call the system C compiler once, with the generated C file, your sources and your libraries:
+`vex run` and `vex build` call the system C compiler with the generated C file, your sources and your libraries:
 
 ```sh
 clang -std=gnu11 -fwrapv -w -pthread -O3 <your flags> -o <output> main.c <your sources> -l<libs> -framework <frameworks> -lm
@@ -1041,6 +1049,7 @@ clang -std=gnu11 -fwrapv -w -pthread -O3 <your flags> -o <output> main.c <your s
 - The compiler is `$CC` if it is set (it may include arguments), otherwise `clang`, `cc` or `gcc`, whichever is found first.
 - Flags in the `VEX_CFLAGS` environment variable are added after the default flags, before your `flags`.
 - Your C sources are compiled with the same flags as the generated code, including `-O3` and `-w` (warnings off). Add `-Wall` to `flags` to see warnings in your own code.
+- On macOS and iOS, unoptimized builds (`--debug` without `--opt`) compile each module's C, the shared helpers and the runtime as separate units in parallel and keep their objects in the build cache, so a build after an edit compiles only the modules whose C changed. See [Debugging](/docs/tools/debugging).
 - If a C source file doesn't exist, the build stops before compiling: `vex: package.toml: C source 'missing.c' not found`.
 - If the C compiler fails on a project with a `[c]` section, for any reason including a missing function, Vex prints `the C compiler (/usr/bin/clang) failed; check the C code and the [c] section of package.toml`, with the path of your C compiler, followed by the compiler's output.
 
@@ -1111,7 +1120,7 @@ fn main() {
 3
 11.0 4.0
 ```
-- The function C calls is declared with Vex's own copy of each extern struct and with `void *` for extern types, so clang's `-fsanitize=function` reports calls to callbacks that take them: build that C code without it, or mark the calling function `__attribute__((no_sanitize("function")))`.
+- The function C calls is declared with Vex's own copy of each extern struct, `void *` for extern types, the raw type of extern enums (`int32_t` unless declared otherwise) and `uint8_t` where C has `char`, as in `Pointer<Pointer<uint8>>` for `char **`, so clang's `-fsanitize=function` reports calls to callbacks that take them: build that C code without it, or mark the calling function `__attribute__((no_sanitize("function")))`.
 - Callbacks can't throw: catch errors inside the closure.
 - This convention fits C APIs that take a context pointer along with a callback. An API without a context pointer, such as `qsort`, needs a small C wrapper.
 
@@ -1181,8 +1190,23 @@ started
 
 - While C holds an `async fn` callback, the event loop keeps running and waiting for its calls, even after `main` returns. It stops waiting once C passes the context to `vex_release`, which any thread may call, after its last call.
 - Calls run in the order they arrive. A call made while the isolate is busy, even inside the C function it was passed to, waits until the isolate returns to its event loop.
-- Platform code with its own run loop picks the calls up through `vex_poll`, like timers.
+- Platform code with its own run loop picks the calls up through `vex_poll`, like timers (see [Libraries for a host app](#libraries-for-a-host-app)).
 - A `StreamController` or a future that the callback completes turns the calls into something the rest of the program awaits. The [guide](/docs/projects/c-guide#9-threads) shows a download on one of libcurl's threads this way.
+
+## Thread-stack calls
+
+Each task runs on a stack of its own, which C code can't tell from the thread's. Most C doesn't care, but some checks the stack pointer against the thread's stack bounds: Android's runtime does on every JNI call into Java, and stops the app with a stack overflow when the call comes from a task. `@threadStack` before an `extern fn` makes calls from a task move to the thread's own stack for the duration of the call, as Go's runtime does for its system calls:
+
+```vex
+// C: void ui_set_text(void *view, const char *text);   calls Java through JNI
+@threadStack
+extern fn setText(view: View, text: string) as "ui_set_text"
+```
+
+- A call from the program's own stack, plain `main` and what it calls, is made directly, and so is one from code already on the thread's stack. From a task it costs about 4 ns more than a plain call on an Apple M3.
+- `thread-stack = true` in a package's `[c]` section, or in a section for a system or target such as `[c.android]`, marks every extern function of the package's modules. On Android it is on by default for a package or project with C for Android, a `[c.android]` or `[c.android-<arch>]` section, since that is the C that calls JNI; `thread-stack = false` turns it off. Elsewhere it is off unless set. The most specific section wins, then `[c]`.
+- Callbacks C makes during the call run on the thread's stack too, as do `export fn`s it calls. They can do anything a plain function does, but can't wait: a callback that starts a task or awaits stops the program with an error. An `async fn` callback is queued as usual, so it may.
+- Extern functions that take `...` can't be `@threadStack`; call them from a C function with fixed parameters instead.
 
 ## Exporting Vex functions to C
 
@@ -1265,12 +1289,69 @@ Rules for exported functions:
 - They can't return strings yet: `export functions can't return strings yet, since C would hold memory Vex manages`. Return a handle, or let C pass in a buffer.
 - They can't be generic or throw. Catch errors inside and return a status.
 - Only top-level functions can be exported, and `main` can't be.
-- The name is the C symbol, so it must not clash with a C library function (`export function 'strlen' would clash with the C library function of that name`), with the runtime's own exports `vex_poll` and `vex_release`, or start with `vx_`, which is reserved for the runtime.
-- C can call them while the Vex program runs, on the thread that runs it: from code that Vex called, or from a callback.
+- The name is the C symbol, so it must not clash with a C library function (`export function 'strlen' would clash with the C library function of that name`), with the runtime's own exports (`vex_start`, `vex_poll`, `vex_poll_until`, `vex_now_ns`, `vex_release`, `vex_wake_fd`, `vex_stop` and `vex_collect_idle`), or start with `vx_`, which is reserved for the runtime.
+- C can call them while the Vex program runs, on the thread that runs it: from code that Vex called, or from a callback. A call from a thread that doesn't run Vex stops the program with a message.
+
+## Libraries for a host app
+
+`vex build --archive` writes a static library (`libapp.a`) and `vex build --shared` a shared one (`libapp.dylib`, `libapp.so` or `app.dll`), each with a C header (`app.h`) declaring the runtime's entry points and the program's `export fn`s, so an iOS or Android app, or any C program, can embed Vex code:
+
+```text
+$ vex build --archive app.vx
+Built libapp.a and its header app.h
+Link it with: -lm
+```
+
+A library has no C `main`; its host calls:
+
+```c
+void vex_start(void);    // once, on the thread that runs Vex code from then on
+int64_t vex_poll(void);  // from the host's run loop, as often as it asks
+void vex_stop(void);     // optionally, to end the program before unloading or restarting it
+
+int64_t vex_poll_until(int64_t deadline_ns);  // vex_poll within a frame's time
+int64_t vex_now_ns(void);                     // the clock that deadline is on
+int vex_collect_idle(int64_t deadline_ns);    // collect between frames, if it fits
+int vex_wake_fd(void);                        // readable when vex_poll has work
+```
+
+- `vex_start` prepares the runtime on the calling thread, runs the program's `main` and returns. Tasks, timers and callbacks that `main` left pending run in the host's later calls of `vex_poll`, which returns the milliseconds until the next timer, or -1 when nothing is pending. An `async fn main()` runs as the first task until it first waits.
+- `vex_poll` must be called from the host's run loop, never from C that async code called: that stops the program with `vex_poll called from async code; call it from the platform's run loop`.
+- `vex_poll_until(deadline_ns)` is `vex_poll` for a host that runs Vex once a frame, so a burst of ready tasks can't overrun the frame. It runs ready work until nothing more is ready or `vex_now_ns()` reaches the deadline, then returns 0 while work is left, so the host polls again next frame. The deadline is checked between tasks, so a call overruns by at most the rest of the task running then, up to its next `await`, and at least one task runs per call.
+- `vex_now_ns()` gives nanoseconds on the clock deadlines use: `CLOCK_MONOTONIC` on macOS, iOS, Linux and Android, where it matches Java's `System.nanoTime()` and so Choreographer's frame times, and the performance counter on Windows. It may be called from any thread, before `vex_start` too.
+- `vex_collect_idle(deadline_ns)` moves the collector's pause out of the frames: called when a frame's work is done, with the time the next frame starts, it collects only when enough was allocated since the last collection and the pause is predicted to end before the deadline, and returns 1 if it collected. It is `runtime.collectIdle` of `vex:runtime` for C.
+- Instead of calling `vex_poll` on a timer, a host can sleep on `vex_wake_fd()`, a descriptor that becomes readable whenever `vex_poll` has work that didn't come from the host's thread: a timer coming due, an isolate's result, a channel message, an `async fn` callback from a C thread, or a socket a task waits for. iOS and macOS apps watch it with a `dispatch_source` read source on the main queue, Android with `ALooper_addFd`, other hosts with `poll`. It is a kqueue on Apple systems and an epoll descriptor on Linux and Android; on Windows it is -1.
+- `vex_stop` ends the program, so the host can unload a shared library or call `vex_start` again, as hot reload does. It stops every isolate at its next wait, drops pending tasks and timers, closes the wake descriptor and frees the heap; the next `vex_start` builds the variables afresh and runs `main` again. Call it on the thread that called `vex_start`, outside any call into Vex.
+- Calling an `export fn`, `vex_poll` or `vex_collect_idle` before `vex_start`, or from another thread, stops the program with a message that names the function. A library leaves the host's signal handlers alone, so running out of stack is reported by the host's crash handling, and calling `os.onSignal` in one stops the program with an error.
+- A static library holds one object with the runtime and the program's C sources; `vex build` prints the libraries and frameworks the host links with it. Shared libraries are built for this system, macOS for either processor, iOS, Android, or Windows with LLVM-MinGW; static libraries for any `--target` with an operating system except Windows.
+
+`--target ios-arm64`, `ios-sim-arm64` and `ios-sim-x64` build these libraries for iPhones and the iOS Simulator, `android-arm64`, `android-armv7` and `android-x64` for Android apps with the NDK, and `vex build --xcode` builds them from an Xcode Run Script phase. See [Cross builds](/docs/tools/cross-builds) for the targets, `--min-os` and the Xcode build phase.
+
+**Exported symbols.** A shared library exports the runtime's entry points, the program's `export fn`s and the symbols the `exports` keys of `[c]` sections name, the project's and its packages'. Its other C symbols are hidden, so two libraries loaded into one app don't clash. On Windows every global symbol is exported, as MinGW does.
+
+### Reloadable libraries
+
+`vex build --reloadable`, for `macos-*` and `ios-*` targets, builds a library a running app can replace to reload the code without restarting, as a UI framework's hot reload does: `lib<name>.dylib`, holding the program, the runtime and the C of the project and its packages, with its header; and `lib<name>-host.a`, a static library holding only the files that `[c]` sections list under `host`.
+
+```toml title="package.toml"
+[c]
+sources = ["native/views.c"]
+host = ["native/bridge.m"]                         # stays in the app across reloads
+exports = ["bridge_install"]                       # kept exported from shared libraries
+```
+
+- Host files are what must stay in the app's process across reloads, such as the code that loads the library, owns native views or registers with the system. The app links the host library with `-force_load` and loads the library with `dlopen`; `vex build` prints the link flags. Host files call into the library only through function pointers it hands them or `dlsym`, never by name, since a new library replaces the old.
+- Each library loaded has its own runtime and heap. Other builds compile host files as they do `sources`.
+
+**Keeping state across a reload.** Each reloaded library starts with an empty heap, so a framework moves the state it keeps from the old build to the new one as bytes, with `vex:runtime/reload`:
+
+- `reload.snapshot(value)` gives `Bytes?` holding every value reachable from `value`: structs, enums, lists, maps, sets, strings, numbers, bools, `Bytes`, ranges, optionals, records and interface values. Sharing and cycles come back as they were. It gives `nil` when the values hold a function, a future, a task, a channel, a stream, a C handle or pointer, a `Type` or an `AnyHashable`.
+- `reload.restore<T>(bytes)` rebuilds the values in the running build's heap, without running `init` blocks or `didSet`, and gives `nil` when the bytes are damaged or any type in them changed shape. `reload.shapeOf<T>()` gives that shape as an `int`, so a reload that changed only functions restores everything, while renaming, adding, removing or retyping a field rejects the snapshot and the framework starts that state afresh.
+- The module is for debug builds: in a release build `shapeOf` gives 0 and `snapshot` and `restore` give `nil`, and no snapshot code is generated, so a framework may call it under `if os.isDebug`. The bytes are meant only for the next build on the same machine, not for storage.
 
 ## Objective-C and Apple frameworks
 
-`.m` files in `sources` are compiled as Objective-C with automatic reference counting (`-fobjc-arc`). With `frameworks`, this is how Vex code reaches Apple's APIs on macOS:
+`.m` files in `sources` are compiled as Objective-C with automatic reference counting (`-fobjc-arc`). With `frameworks`, this is how Vex code reaches Apple's APIs on macOS and iOS. A program or shared library with Objective-C, its own or a package's, also links Foundation and the Objective-C runtime (`-framework Foundation -lobjc`), and a static library lists them among the flags `vex build` prints for the host:
 
 ```toml title="package.toml"
 [package]
@@ -1324,7 +1405,7 @@ HELLO, VEX 10 5
 
 The object crosses as a handle: `__bridge_retained` hands ownership to the Vex side, and `str_free` gives it back with `CFRelease`. `plain_add` returns a C `int`, so it is declared `-> int32`.
 
-Linking frameworks anywhere but macOS fails: `frameworks in package.toml (Foundation) can only be linked on macOS`. A project that also builds elsewhere lists them in [`[c.macos]`](#c-code-for-one-system) instead, with its `.m` files.
+Linking frameworks anywhere but macOS and iOS fails: `frameworks in package.toml (Foundation) can only be linked on macOS and iOS`. A project that also builds elsewhere lists them in [`[c.macos]`](#c-code-for-one-system) or `[c.ios]` instead, with its `.m` files.
 
 ## Wrapping C in a module
 
@@ -1424,6 +1505,7 @@ The Vex garbage collector scans the stack and its own heap. It doesn't scan memo
 - An extern type's name can't be used for anything else: `'Db' is already declared as an extern type on line 1`. It can't be named after a sized number: `'int32' is a C number type`.
 - Callback restrictions: `a callback passed to C can't return string`, `C can't pass [string] to a callback`, `callbacks passed to C can't throw`.
 - Export restrictions: `export functions can't be generic`, `export functions can't throw`, `names starting with vx_ are kept for the Vex runtime`, `'vex_poll' is already exported by the Vex runtime`.
+- `@threadStack` on an extern function that takes `...` is an error; see [Thread-stack calls](#thread-stack-calls).
 
 ## See also
 

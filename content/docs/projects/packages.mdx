@@ -19,7 +19,7 @@ Added charts 0.3.1
 Locked 1 package in package.lock
 ```
 
-Then import it with a `package:` path and use it through its name, like any other module:
+Then import it with a `package:` path and use its names, with or without its name as a prefix, like any other module (see [Imported names](/docs/projects/modules#imported-names)):
 
 ```vex title="main.vx"
 import "package:charts"
@@ -185,17 +185,94 @@ The cache used to be `~/.vex/pkg`. Packages there aren't used any more and can b
 A package is a project like any other. `vex new --lib charts` creates one to start from, with a `pub` function and its test (see [vex new](/docs/tools/cli#vex-new)):
 
 1. Put the code in a git repository with a `package.toml` at its root, or at its `path` for a repository with several packages. The `name` in `[package]` is the name others import.
-2. Mark the declarations other projects may use with `pub`, and document them with `///` comments, which [`vex doc`](/docs/tools/doc) turns into pages.
-3. Tag a release and push it: `git tag v0.3.1 && git push --tags`. In a repository with several packages, tags carry the folder: `camera/v0.2.0`.
+2. Mark the declarations other projects may use with `pub`, and document them with `///` comments, which [`vex doc`](/docs/tools/doc) turns into pages. Code the package's own modules share, but users shouldn't call, is [`internal`](/docs/projects/modules#shared-within-a-package-internal).
+3. Say which vex releases it works with in the [`vex` key](/docs/projects/modules#toolchain-version) of `[package]`, such as `vex = ">=0.2.0"`, so an older toolchain stops with a clear error.
+4. Tag a release and push it: `git tag v0.3.1 && git push --tags`. In a repository with several packages, tags carry the folder: `camera/v0.2.0`.
 
-Inside a package, `package:` imports name the packages in its own `package.toml`, and folder imports stay within the package. A package's tests and its own `package.lock` aren't used by projects that depend on it. Bump the major version when a release can break code that uses the package.
+Inside a package, `package:` imports name the packages in its own `package.toml`, and folder imports stay within the package. A package's tests, its `bench/` programs and its own `package.lock` aren't used by projects that depend on it. Bump the major version when a release can break code that uses the package. An enum that may gain cases in a later version can be marked [`@nonExhaustive`](/docs/language/enums), so code in other packages handles cases it doesn't know with `_` and adding one doesn't break it.
+
+### Package layout and exports
+
+A package or app can keep its code in a `lib/` folder, as in Dart and Flutter, leaving the top folder for `package.toml`, docs, examples and tests:
+
+<Files>
+  <Folder name="ui" defaultOpen>
+    <File name="package.toml" />
+    <File name="README.md" />
+    <Folder name="lib" defaultOpen>
+      <File name="ui.vx" />
+      <Folder name="testing" defaultOpen>
+        <File name="fake.vx" />
+      </Folder>
+      <Folder name="src" defaultOpen>
+        <Folder name="core" defaultOpen>
+          <File name="view.vx" />
+        </Folder>
+        <Folder name="layout" defaultOpen>
+          <File name="column.vx" />
+        </Folder>
+      </Folder>
+    </Folder>
+    <Folder name="test" />
+    <Folder name="bench" />
+    <Folder name="examples" />
+  </Folder>
+</Files>
+
+- When the top folder holds no `.vx` files (other than `_test.vx` ones) and has a `lib/` folder, `lib/*.vx` is the root module, `package:ui`, and `lib/<folder>/` is `package:ui/<folder>`, so `lib/testing` is `package:ui/testing`. Otherwise the top folder is the root module, as before, and a `lib/` folder beside `.vx` files is an ordinary module.
+- Apps work the same way: `lib/main.vx` with `fn main()` is the root module, as in Flutter, or the files stay in the top folder.
+- Folder imports inside `lib/` stay inside it, relative to the importing file as always: `import "src/core"` from `lib/ui.vx`, `import "../core"` from `lib/src/layout`, and `import ".."` for the root module, whose names then come in without a prefix (`import ".." as ui` to write `ui.Column`).
+- Modules under `lib/src/`, at any depth, are private to their package: any module of the package can import them, and a `pub` name in them is visible to the whole package. Importing one from another package is an error:
+
+```text
+error: module 'src/core' is private to package 'ui'
+ --> main.vx:2:8
+  |
+2 | import "package:ui/src/core"
+  |        ^^^^^^^^^^^^^^^^^^^^^ import "package:ui" and use what it exports
+```
+
+**Exports.** `export` at the top of a file, among the imports, makes every `pub` name of another module a name of this one, as Dart's `export` does. The package's root module usually exports the modules under `lib/src`:
+
+```vex title="lib/ui.vx"
+export "src/core"                        // View, State, ...
+export "src/layout" show Column, Row     // only these names
+export "src/debug" hide Inspector        // all but this one
+
+pub fn version() -> string => "1.0"
+```
+
+```vex title="main.vx (an app)"
+import "package:ui"
+
+struct Label: View {
+    fn build() -> string => "label"
+}
+
+fn main() {
+    let state = State()
+    println(Column(children: [Label()]).build(), ui.version())
+}
+```
+
+- An exported name is the same declaration, not a copy: `ui.State` and the `State` of `src/core` are one type, so values pass between them and compare equal. Error messages name it as the code they point at writes it: `ui.State` in another package, and `core.State`, its declaring module, inside `ui`.
+- Exports pass through: a module can export a module that exports others. Every module that imports the exporting one sees the names, and the exporting module itself can use them as if it declared them.
+- `show` keeps only the names listed, `hide` leaves the listed ones out; an export has at most one list, and each name in it must be a `pub` name of that module. `internal` names are never exported. Extensions come with their module either way.
+- Two exports giving one name, or an export giving a name the module declares itself, is an error at the `export` line; `hide` one of them.
+- An export can name any module the file could import: a folder, `package:` or `vex:`. It doesn't import the module: to write `core.View` in the same file, import it too. `export` is a keyword only at the top of a file, before a quoted path.
+- Sealed interfaces are sealed to the package that declares them: an app sees `ui.Shape` and can `match` over it, but only modules of `ui`, its tests included, can implement it.
+- `vex doc` lists the exported declarations on the exporting module's page and leaves out the modules under `lib/src`.
+
+Tests can sit in a `test/` folder that mirrors `lib/`, with shared helpers in modules such as `test/support`, and benchmark programs in `bench/`; see [Testing](/docs/tools/testing). A public module that imports `vex:testing`, such as `package:ui/testing`, is test support that only tests and bench programs can import.
 
 ### C code in a package
 
 A package's `[c]` section, and the section for the target system, work the same way in every program that imports it, whether it comes from git or from a path, with paths relative to the package's folder (see [C interop](/docs/projects/c-interop#the-c-section)):
 
 - Each source is compiled on its own with the package's flags only, so one package's `-D` never reaches another's C. The object is kept in the build cache, keyed by the source, every `.h` and `.inc` file in the package, the flags, the build mode, the compiler and the target, so later builds and other projects reuse it.
-- The package's `-I`, `-D`, `-U` and `-L` flags also apply to the program's generated C, which includes the package's `headers`, and its `libs` and `frameworks` are linked into the program. A package that is listed but never imported adds no C.
+- The package's `-I`, `-D`, `-U` and `-L` flags also apply to the program's generated C, which includes the package's `headers`, and its `libs` and `frameworks` are linked into the program.
+- A package's C is built in only when code the program runs calls one of its extern functions. A package that is listed but never imported adds no C, and neither does one whose extern functions only a branch that never runs calls, such as `if os.isDebug { ... }` in a release build. A package stays in whenever this can't be told: when its `[c]` section lists `exports` or `host` sources, or when the project has C sources of its own, which may call it.
+- In debug builds (`os.isDebug` true) its C sees `VEX_DEBUG` defined to `1`, and objects are cached apart for each mode.
 - `bind` entries are updated before each build: in the package's folder for a path package, and in the build cache for a package from git, whose files are read-only, in place of a bound file it lacks or has out of date. Commit the bound files, so most builds need neither clang nor the cache.
 
 ### Not yet supported

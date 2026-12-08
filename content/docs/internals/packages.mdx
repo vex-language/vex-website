@@ -17,6 +17,10 @@ For the practical view, see [Packages](/docs/projects/packages) and [Modules](/d
 | `package:` imports | Built |
 | `vex get`, `package.lock`, content hashes, the read-only package cache, `vex clean --packages` | Built |
 | Path dependencies, `name = { path = "../ui" }` | Built |
+| `lib/` layout, private `lib/src/` modules and `export` | Built |
+| `internal` names, shared by the modules of one package | Built |
+| `vex` toolchain constraint in `[package]` | Built |
+| `[app]`, `[platforms]` and sections packages own | Built |
 | Checksum log: client checks in `vex get` and a reference server | Built; no public log runs yet |
 | `vex doc` | Built |
 | `[dev-dependencies]` | Accepted and skipped |
@@ -39,7 +43,7 @@ Code imports a package by its name, and the project file says where that name co
 | `package:name` | A package listed in the project file | `import "package:charts"` |
 | `package:name/folder` | A folder inside a package | `import "package:charts/line"` |
 
-A folder is one module: all `.vx` files in it share their names and use each other without imports. Code in another module refers to a name through the module, as in `math.max` or `models.User`, and only names marked `pub` are visible there. Packages follow the same rules. Inside a package, `package:` imports name the packages in its own `package.toml`, and folder imports can't leave the package.
+A folder is one module: all `.vx` files in it share their names and use each other without imports. Code in another module that imports it uses its names alone, as in `max` or `User`, or through the module, as in `math.max` or `models.User`, and only names marked `pub` are visible there. Packages follow the same rules. Inside a package, `package:` imports name the packages in its own `package.toml`, and folder imports can't leave the package.
 
 ## Files
 
@@ -51,7 +55,7 @@ A folder is one module: all `.vx` files in it share their names and use each oth
 ```toml
 [package]
 name = "myapp"
-vex = "0.2"
+vex = ">=0.2.0"
 
 [dependencies]
 charts = { git = "https://github.com/ann/charts", version = "0.3.1" }
@@ -77,10 +81,14 @@ A `path` with no `git` is a folder on disk, relative to the `package.toml` that 
 A package's `[c]` section, and the section for the target, are built into every program that imports the package, from git, the cache or a path, with paths relative to the package's folder.
 
 - **Per-package flags.** Each `.c` and `.m` source is compiled on its own with the package's flags only, into an object in the build cache named after the package and the file, keyed by a hash of the source, every header (`.h`, `.inc`) in the package's folder, the flags, the build mode, the compiler and the target. Two packages' `util.c` never meet, one package's `-D` can't reach another's C, and a later build or another project reuses the object, as Cargo's build scripts and SwiftPM's C targets keep flags per package.
-- **What reaches the program.** Built `.o` files are linked as they are, and `.a` files after the program's own sources. Only the `-I`, `-D`, `-U` and `-L` flags also reach the program's generated C, which includes the package's `headers`; `libs` and `frameworks` are linked. A package listed but never imported adds no C.
+- **What reaches the program.** Built `.o` files are linked as they are, and `.a` files after the program's own sources. Only the `-I`, `-D`, `-U` and `-L` flags also reach the program's generated C, which includes the package's `headers`; `libs` and `frameworks` are linked. A package listed but never imported adds no C, and neither does one whose extern functions the program never calls in code that runs, such as calls only under `if os.isDebug` in a release build.
 - **Bound files.** `bind` entries of every package are checked before each build. A path package's files are written into its folder. A package from the cache is read-only and hash-checked, so a file it lacks or has out of date is generated into the build cache and read in its place. Authors should commit bound files, so most builds need neither clang's syntax tree nor the cache.
 
 Compiling every package's sources at once with all their flags, as the project's own C is built, was the alternative; it lets one package's `-D` reach another. Tracking included headers through clang's dependency files would be more exact than hashing every header in the folder, with more moving parts.
+
+### Layout and exports
+
+A project whose top folder has no `.vx` files besides `_test.vx` ones and has a `lib/` folder keeps its root module there: `lib/*.vx` is `package:name` and `lib/<dir>` is `package:name/<dir>`, as in Dart, and folder imports stay inside `lib/`. Modules under `lib/src/` can only be imported by modules of the same package; `package:name/src/...` from elsewhere is an error naming the package. `export "src/core"` adds the `pub` names of a module to the exporting one, optionally narrowed with `show` or `hide`. The checker copies the entries of its name tables, so a name reached through several paths is one declaration, and clashes are reported at the `export`. See [Package layout and exports](/docs/projects/packages#package-layout-and-exports).
 
 ### Why these names and formats
 
