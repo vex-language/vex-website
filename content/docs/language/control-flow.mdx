@@ -356,7 +356,7 @@ The pattern must match every element; see [Patterns](/docs/language/patterns).
 - Loop variables can't be assigned: `can't change loop variable 'i'`.
 - Each iteration has its own loop variable, so a [closure](/docs/language/closures) created in the loop keeps the value from its own iteration.
 - A range has no separate index: `for i, x in 0..3` gives `a range has no separate index`.
-- A loop over a string visits each character, as a one-character string: `for c in "héllo"` gives `h`, `é`, `l`, `l`, `o`. The loop builds no list of characters, and neither does `for c in s.chars()`.
+- A loop over a string visits each character, as a one-character string: `for c in "héllo"` gives `h`, `é`, `l`, `l`, `o`. The loop builds no list of characters, and neither does `for c in s.chars()`. `for i, c in s` adds each character's index, counted in characters: `for i, c in "héllo"` gives `0 h`, `1 é`, `2 l` and so on.
 - `for i in xs.indices` counts the positions of a list, `for (i, x) in xs.enumerated()` gives each position with its element, and `for (a, b) in zip(xs, ys)` pairs two lists up to the shorter one's length. In a `for` loop none of them builds a list. See [Lists](/docs/language/lists).
 
 ## while loops

@@ -341,7 +341,7 @@ fn main() {
 - `len` counts Unicode code points, not bytes and not user-perceived characters. `"👍🏽"` is a thumbs-up followed by a skin-tone modifier, so its length is 2.
 - Indexes in slices, `substring`, `indexOf` and `lastIndexOf` count code points the same way.
 - Strings can't be indexed with `s[i]` (`a string can't be indexed by int`). Take one character with `s[i..=i]` (see [Slicing](#slicing)).
-- A `for` loop over a string visits each character, as a string, the same as looping over `.chars()`, and builds no list of characters:
+- A `for` loop over a string visits each character, as a string, the same as looping over `.chars()`, and builds no list of characters. With two names, `for i, c in s` also gives each character's index, counted in characters, not bytes:
 
 ```vex title="loop_chars.vx"
 fn main() {
@@ -349,7 +349,7 @@ fn main() {
         print("[{c}]")
     }
     println()
-    for i, c in "abc" {
+    for i, c in "héllo" {
         print("{i}:{c} ")
     }
     println()
@@ -358,7 +358,7 @@ fn main() {
 
 ```text title="Output"
 [h][é][l][l][o]
-0:a 1:b 2:c
+0:h 1:é 2:l 3:l 4:o
 ```
 - Names in code are ASCII only; strings and comments can hold any Unicode text.
 
