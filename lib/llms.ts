@@ -9,7 +9,7 @@ export const intro = `# Vex
 
 > ${siteDescription}
 
-Source code: https://github.com/vex-language/vex-lang. Try it online: ${siteUrl}/playground.
+Source code: https://github.com/vex-language/vex-lang. Try it online: ${siteUrl}/playground. Native iOS and Android apps: Vex UI, the UI framework for Vex, at https://ui.vexlang.org (llms.txt at https://ui.vexlang.org/llms.txt).
 
 Every page below is also available as Markdown: add \`.md\` to its URL.`;
 
