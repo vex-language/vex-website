@@ -3,17 +3,43 @@
 #
 #   curl -fsSL https://vexlang.org/install.sh | sh
 #
+# The same file installs Vex UI (the SDK with the UI framework inside) when its
+# product line below says "ui"; tools/installer-for.sh makes that copy for
+# https://ui.vexlang.org.
+#
 # Environment:
-#   VEX_VERSION   version to install, such as 0.2.0 (default: the newest release)
+#   VEX_VERSION   version to install, such as 0.2.0 (default: the newest release);
+#                 VEX_UI_VERSION for Vex UI
 #   VEX_CHANNEL   stable, or beta for the newest release of any kind (default: stable,
 #                 or the newest release while there is no stable one)
 #   VEX_HOME      folder that receives vex-sdk (default: ~/sdk)
 #   VEX_NO_PATH   set to 1 to leave shell startup files alone
+#   VEX_TEST_BASE_URL
+#                 tests only: folder URL (http allowed) that holds the archive and
+#                 SHA256SUMS, used instead of the GitHub release; needs a version
 
 set -eu
 
-repo="vex-language/vex-lang"
-site="https://vexlang.org"
+# --- Product: the only line that differs between the two sites ---
+product=vex # vex or ui
+# --- End of product ---
+
+case "$product" in
+    vex)
+        name="Vex"
+        repo="vex-language/vex-lang"
+        prefix="vex-sdk"
+        site="https://vexlang.org"
+        version_var="VEX_VERSION"
+        ;;
+    ui)
+        name="Vex UI"
+        repo="vex-language/vex-ui"
+        prefix="vex-ui"
+        site="https://ui.vexlang.org"
+        version_var="VEX_UI_VERSION"
+        ;;
+esac
 
 say() {
     printf '%s\n' "$*"
@@ -31,11 +57,15 @@ has() {
 # Downloads $1 to the file $2.
 fetch() {
     if has curl; then
-        curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
+        if [ -n "${VEX_TEST_BASE_URL:-}" ]; then
+            curl -fsSL -o "$2" "$1"
+        else
+            curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
+        fi
     elif has wget; then
         wget -q -O "$2" "$1"
     else
-        fail "curl or wget is needed to download Vex"
+        fail "curl or wget is needed to download $name"
     fi
 }
 
@@ -58,7 +88,7 @@ platform() {
     case "$(uname -m)" in
         arm64 | aarch64) arch=arm64 ;;
         x86_64 | amd64) arch=x64 ;;
-        *) fail "no Vex SDK for $(uname -m) processors; see $site/docs/install/source" ;;
+        *) fail "no $name SDK for $(uname -m) processors; see $site/docs/install/source" ;;
     esac
     # A shell running under Rosetta reports x86_64 on an Apple silicon Mac.
     if [ "$os" = macos ] && [ "$(sysctl -n sysctl.proc_translated 2>/dev/null || echo 0)" = 1 ]; then
@@ -69,9 +99,9 @@ platform() {
 # Prints the version of the newest stable release, or nothing while there is none.
 newest_stable() {
     fetch "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$tmp/latest" 2>/dev/null || return 0
-    awk '{
+    awk -v p="$prefix" '{
         name = $2
-        if (sub(/^vex-sdk-/, "", name) && sub(/-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$/, "", name)) {
+        if (sub("^" p "-", "", name) && sub(/-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$/, "", name)) {
             print name
             exit
         }
@@ -124,8 +154,11 @@ main() {
     tmp=$(mktemp -d)
     trap 'rm -rf "$tmp"' EXIT INT TERM
 
-    version=${VEX_VERSION:-}
+    eval "version=\${$version_var:-}"
     version=${version#v}
+    if [ -z "$version" ] && [ -n "${VEX_TEST_BASE_URL:-}" ]; then
+        fail "set $version_var when VEX_TEST_BASE_URL is set"
+    fi
     if [ -z "$version" ]; then
         channel=${VEX_CHANNEL:-}
         if [ "$channel" != beta ]; then
@@ -135,33 +168,44 @@ main() {
             version=$(newest_any)
         fi
         [ -n "$version" ] ||
-            fail "couldn't find the newest ${channel:+$channel }release; set VEX_VERSION, or download from $site/docs/install/downloads"
+            fail "couldn't find the newest ${channel:+$channel }release; set $version_var, or download from $site/docs/install/downloads"
     fi
 
-    file="vex-sdk-$version-$os-$arch.tar.xz"
+    file="$prefix-$version-$os-$arch.tar.xz"
     base="https://github.com/$repo/releases/download/v$version"
+    base=${VEX_TEST_BASE_URL:-$base}
 
-    say "Downloading Vex $version for $os $arch..."
+    say "Downloading $name $version for $os $arch..."
     fetch "$base/$file" "$tmp/$file" ||
-        fail "Vex $version has no download for $os $arch; see $site/docs/install/downloads"
-    fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "couldn't download the checksums of Vex $version"
+        fail "$name $version has no download for $os $arch; see $site/docs/install/downloads"
+    fetch "$base/SHA256SUMS" "$tmp/SHA256SUMS" || fail "couldn't download the checksums of $name $version"
 
     expected=$(awk -v f="$file" '$2 == f { print $1 }' "$tmp/SHA256SUMS")
-    [ -n "$expected" ] || fail "SHA256SUMS of Vex $version doesn't list $file"
+    [ -n "$expected" ] || fail "SHA256SUMS of $name $version doesn't list $file"
     actual=$(sha256 "$tmp/$file")
     [ "$expected" = "$actual" ] || fail "the download is damaged: its checksum is $actual, expected $expected"
 
     if [ "$os" = linux ] && ! has xz; then
-        fail "xz is needed to unpack Vex; install it (apt install xz-utils, dnf install xz) and run this again"
+        fail "xz is needed to unpack $name; install it (apt install xz-utils, dnf install xz) and run this again"
     fi
     mkdir "$tmp/unpack"
     tar -xJf "$tmp/$file" -C "$tmp/unpack"
     [ -x "$tmp/unpack/vex-sdk/bin/vex" ] || fail "the archive doesn't hold vex-sdk/bin/vex"
+    if [ "$product" = ui ] && [ ! -f "$tmp/unpack/vex-sdk/extensions/ui/extension.toml" ]; then
+        fail "the archive doesn't hold vex-sdk/extensions/ui/extension.toml; this isn't a Vex UI download"
+    fi
 
     home=${VEX_HOME:-$HOME/sdk}
     dest="$home/vex-sdk"
     if [ -e "$dest" ]; then
         if [ -f "$dest/version" ] || [ -x "$dest/bin/vex" ]; then
+            if [ -f "$dest/extensions/ui/extension.toml" ]; then
+                if [ "$product" = vex ]; then
+                    say "Warning: $dest holds Vex UI; installing plain Vex removes it."
+                fi
+            elif [ "$product" = ui ]; then
+                say "Vex UI replaces the plain Vex SDK in $dest."
+            fi
             rm -rf "$dest"
         else
             fail "$dest exists and isn't a Vex SDK; move it away or set VEX_HOME"
@@ -178,7 +222,7 @@ main() {
 
     if [ "$os" = macos ] && ! xcode-select -p >/dev/null 2>&1; then
         say ""
-        say "Vex builds programs with Apple's Command Line Tools. Install them with:"
+        say "$name builds programs with Apple's Command Line Tools. Install them with:"
         say "  xcode-select --install"
     fi
 
