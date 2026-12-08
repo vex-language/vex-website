@@ -270,7 +270,7 @@ More: [Strings](/docs/language/strings), [Built-ins](/docs/stdlib/built-ins).
 
 ## Control flow
 
-Conditions need no parentheses and must be `bool`. Braces are always required, and `else` goes on the same line as the closing `}`. `for` loops over ranges, lists and maps; `0..3` excludes the end and `1..=3` includes it.
+Conditions need no parentheses and must be `bool`. Braces are always required, and `else` goes on the same line as the closing `}`. `for` loops over ranges, lists, maps and the characters of a string; `0..3` excludes the end and `1..=3` includes it.
 
 ```vex title="control.vx"
 fn grade(score: int) -> string {
@@ -605,6 +605,42 @@ a.vx
 
 The element type is the type inside the optional, so `tags` is a `[string]`. `update` never adds a key: on a missing one it does nothing and gives `nil`.
 
+**Pairs, positions and freezing.** `zip(xs, ys)` pairs two lists, `xs.enumerated()` pairs each element with its position, and `for c in text` visits each character; in a `for` loop none of them builds a list. `freeze()` makes a list, map or set unchangeable through every name for it and returns it; changing it afterwards stops the program, and `copy()` gives one that can change.
+
+```vex title="pairs.vx"
+fn main() {
+    let names = ["ann", "bob", "cat"]
+    let ages = [31, 25, 40]
+    for (name, age) in zip(names, ages) {
+        println(name, age)
+    }
+    for (i, name) in names.enumerated() {
+        println(i, name)
+    }
+    var letters: [string] = []
+    for c in "héllo" {
+        letters.push(c)
+    }
+    println(letters)
+
+    let fixed = names.freeze()
+    var mine = fixed.copy()
+    mine.push("dan")
+    println(fixed.isFrozen, mine.isFrozen, mine)
+}
+```
+
+```text title="Output"
+ann 31
+bob 25
+cat 40
+0 ann
+1 bob
+2 cat
+["h", "é", "l", "l", "o"]
+true false ["ann", "bob", "cat", "dan"]
+```
+
 More: [Lists](/docs/language/lists), [Maps](/docs/language/maps).
 
 ## Sets
@@ -927,6 +963,38 @@ fn main() {
 Vec(x: 7.0, y: 10.0)
 ```
 
+**Lazy fields and value structs.** A `lazy let` field is worked out on its first read and kept; it may use other fields. A small struct whose fields are all `let` and hold numbers, bools, strings or enums is stored inline and passed by value, so making one allocates nothing, and `@valueStruct` makes the compiler check that it stays that way.
+
+```vex title="lazy.vx"
+struct Order {
+    let prices: [float]
+    let tax: float = 0.2
+    lazy let total: float = prices.sum() * (1 + tax)
+    lazy let summary: string = "{prices.len} items, {total}"
+}
+
+@valueStruct
+struct Size: Equatable {
+    let width: float
+    let height: float
+}
+
+fn main() {
+    let o = Order(prices: [2.5, 7.5])
+    println(o.summary)
+    println(o.copy(tax: 0).total)
+    println(Size(width: 2, height: 3) == Size(width: 2, height: 3))
+}
+```
+
+```text title="Output"
+2 items, 12.0
+10.0
+true
+```
+
+`copy` makes a new struct, which works its lazy fields out again. A private field isn't a parameter of the constructor in other modules; `pub(init) held: T` makes it one while the field stays private.
+
 **Equality and hashing.** A struct listing `Equatable` gets an `==` that compares its fields; `Hashable` also lets it be a map key. Without either, `==` on a struct is a compile error. `===` and `!==` tell whether two names refer to the same object, for any struct.
 
 ```vex title="equality.vx"
@@ -1149,6 +1217,10 @@ fn main() {
     greet(2)
     println(findUser(1)?.manager?.name ?? "nobody")
     println(findUser(2)?.manager?.name ?? "nobody")
+
+    let found = findUser(1)
+    found?.manager?.name = "Bea"
+    println(found?.manager?.name ?? "nobody")
 }
 ```
 
@@ -1158,7 +1230,10 @@ hi Ann
 no user 2
 Bo
 nobody
+Bea
 ```
+
+Assigning through `?.` or `?[ ]` happens only when nothing on the way is `nil`.
 
 Reading a field straight from an optional is a compile error:
 
@@ -1183,7 +1258,7 @@ error: can't read 'name' from a User?: it may be nil
   |               ^^^^ use ?.name, or unwrap it first with if let
 ```
 
-**Several conditions.** `if`, `while` and `guard` take conditions and bindings separated by commas. They are checked left to right, each name is visible to the conditions after it, and the block runs only when all hold. `if let user` is short for `if let user = user`. The right side of `??` can also be `return`, `throw`, `break` or `continue`, which runs when the left side is nil.
+**Several conditions.** `if`, `while` and `guard` take conditions and bindings separated by commas. They are checked left to right, each name is visible to the conditions after it, and the block runs only when all hold. `if let user` is short for `if let user = user`. A condition can also test a pattern, anywhere in the list: `if let s = find(id), s case circle(r), r > 1`. The right side of `??` can also be `return`, `throw`, `break` or `continue`, which runs when the left side is nil.
 
 ```vex title="conditions.vx"
 struct User {
@@ -1454,7 +1529,7 @@ error: Square doesn't implement 'area' from Shape
   |        ^^^^^^ add fn area() -> float
 ```
 
-**Type tests.** `x is T` asks whether an interface value holds a `T`. After the test, `x` has type `T` in the code it guards, so its fields can be used directly. `x as? T` gives the value as a `T`, or `nil`. In a `match`, `r: Rect` matches a `Rect` and binds it as one; interfaces are open, so a match on one needs a `_` arm unless the interface is sealed.
+**Type tests.** `x is T` asks whether an interface value, or an optional one, holds a `T`. After the test, `x` has type `T` in the code it guards, so its fields can be used directly. `x as? T` gives the value as a `T`, or `nil`. In a `match`, `r: Rect` matches a `Rect` and binds it as one; interfaces are open, so a match on one needs a `_` arm unless the interface is sealed.
 
 ```vex title="typetests.vx"
 interface Shape {
@@ -1500,7 +1575,7 @@ rect, 2.0 by 3.0
 2.0
 ```
 
-**Sealed interfaces.** `sealed interface` closes an interface: only types in the same module can implement it, so the compiler knows every type a value can be, as with Kotlin's and Dart's sealed types. A `match` on it needs no `_` once every type has an arm.
+**Sealed interfaces.** `sealed interface` closes an interface: only types in the same package or project can implement it, in any of its modules, so the compiler knows every type a value can be, as with Kotlin's and Dart's sealed types. A `match` on it needs no `_` once every type has an arm.
 
 ```vex title="sealed.vx"
 sealed interface Result {}
@@ -1801,7 +1876,9 @@ hello
 bye
 ```
 
-A stream function starts when its stream is first read and pauses at each `yield` until the reader takes the value. Leaving a `for await` loop early stops it.
+A stream function starts when its stream is first read and pauses at each `yield` until the reader takes the value. Leaving a `for await` loop early stops it, and its deferred blocks run before the code after the loop.
+
+**Cancellation and task scopes.** `f.cancel()` stops a task at its next `await`, and the tasks it started with it; `f.isDone` tells whether a future has settled. A `TaskScope` owns tasks that outlive the code that started them, such as a save that must finish after its screen closes: `scope.launch { ... }` starts one, `scope.cancel()` stops them all and `await scope.join()` waits for them.
 
 More: [Async](/docs/concurrency/async), [Streams](/docs/concurrency/async#streams), [vex:time](/docs/stdlib/time).
 
@@ -1867,7 +1944,7 @@ More: [Isolates](/docs/concurrency/isolates), [vex:isolate](/docs/stdlib/isolate
 
 ## Modules
 
-A folder is a module, and a project is a folder with a `package.toml`. Files in one folder share their names. Code in another module uses a name through the module, as in `models.Cart`, and only names marked `pub` are visible there. Imports name the standard library with `vex:`, and project folders by their path relative to the importing file.
+A folder is a module, and a project is a folder with a `package.toml`. Files in one folder share their names. Only names marked `pub` are visible in other modules, and an import makes them usable without a prefix, as in Dart and Swift: `Cart` and `max`, or through the module, as in `models.Cart` and `math.max`. Imports name the standard library with `vex:`, and project folders by their path relative to the importing file.
 
 Here is part of the `store` example from the language repository:
 
@@ -1948,7 +2025,9 @@ most: 20
 total: 20, clamped: 15
 ```
 
-`printTotals` lives in `totals.vx`, in the same root folder as `main.vx`, so it needs no import. `as fmt` renames an import.
+`printTotals` lives in `totals.vx`, in the same root folder as `main.vx`, so it needs no import. The example writes names through their modules, but `Cart(owner: "Ana")` and `max(area, 20)` mean the same. `as fmt` renames an import, and then its names are written only through the new name, as in `fmt.receipt`. A declaration of the module's own hides an imported one of the same name, and a name two imports give is an error only where it is used alone.
+
+A package can keep its code in `lib/`, with internals in `lib/src/` that other packages can't import, and pass them on with `export "src/core"`. `internal` in place of `pub` shares a name with every module of the package and no other.
 
 **Packages.** A package is a git repository with version tags such as `v0.3.1`. `vex get` adds one to `package.toml` and writes the exact version, commit and content hash of every package to `package.lock`. Code imports it with `package:`.
 
@@ -2155,7 +2234,9 @@ fn main() {
 42
 ```
 
-More: [C interop](/docs/projects/c-interop).
+`vex build --archive` or `--shared` turns a program into a static or shared library with a C header, which an iOS or Android app, or any C program, starts with `vex_start()` and drives from its run loop with `vex_poll()`. `--target ios-arm64` and `--target android-arm64` build it for phones.
+
+More: [C interop](/docs/projects/c-interop), [Cross builds](/docs/tools/cross-builds).
 
 ## Memory
 
@@ -2226,6 +2307,8 @@ test "averages a list" {
 
 Integer division rounds down, so the second `expect` fails; its message and both sides show why. Each test runs in its own process, and the exit status is 1 when a test fails.
 
+`vex test` runs the tests of every module of a project, and tests can also live in a `test/` folder that mirrors the modules, with shared helpers in `test/support`. `@expectFatal("out of range")` before a test makes it pass only when it stops with that runtime error, `@debugOnly` skips a test under `vex test --release`, and `vex:testing` lets a helper keep snapshot files that `vex test --update-snapshots` rewrites.
+
 More: [Testing](/docs/tools/testing).
 
 ## Documentation and tools
@@ -2263,7 +2346,7 @@ struct Circle
 
 Plain `vex doc` writes HTML pages to `doc/`, and `vex doc vex:json Json` shows the standard library the same way.
 
-`vex doctor` checks the tools Vex builds with: the C compiler, git for `vex get`, and, for phone apps, Xcode and the Android SDK, NDK and JDK. It says what is missing and how to install it, and never installs anything itself.
+`vex doctor` checks the tools Vex builds with: the C compiler, git for `vex get`, and, for iOS and Android builds, Xcode and the Android SDK, NDK and JDK. It says what is missing and how to install it, and never installs anything itself.
 
 ```text title="vex doctor"
 Doctor summary (to see all details, run vex doctor -v):
@@ -2273,7 +2356,9 @@ Doctor summary (to see all details, run vex doctor -v):
 [✓] Xcode - builds iOS apps (Xcode 26.4)
 ```
 
-Vex runs on macOS, Linux and Windows. The SDK archive for each system holds `vex`, the standard library and, on Windows and Linux, the C toolchain, so nothing else is needed to build programs. On Windows, `vex build hello.vx` writes `hello.exe`, and no Visual Studio is needed.
+Vex runs on macOS, Linux and Windows, and builds libraries for iOS and Android apps: `vex build --target ios-arm64 --archive` with Xcode, `vex build --target android-arm64 --shared` with the Android NDK, and `vex build --xcode` as a build phase of an app's Xcode project. The SDK archive for each system holds `vex`, the standard library and, on Windows and Linux, the C toolchain, so nothing else is needed to build programs. On Windows, `vex build hello.vx` writes `hello.exe`, and no Visual Studio is needed.
+
+`os.onFatalError { e in ... }` adds a hook that runs when a runtime error is about to stop the program, to log it first, and `os.onSignal(.interrupt) { ... }` catches Ctrl-C.
 
 When a program stops with a runtime error under `vex run` or `vex test`, or when it was built with `vex build --traces`, the error lists the calls that led to it, innermost first:
 
@@ -2300,6 +2385,8 @@ These are always available, with no import:
 | `int(x)`, `float(x)`, `str(x)` | Convert between types. `int` and `float` of text that isn't a number stop the program. |
 | `panic(msg)` | Stop the program with a message. |
 | `assert(cond, msg)` | Stop the program when `cond` is false; the message is optional. |
+| `zip(xs, ys)` | The `(x, y)` pairs of two lists, as long as the shorter. |
+| `freeze(x)` | Freeze a list, map or set, or the one an optional holds, and give it back; other values are left alone. |
 
 More: [Built-ins](/docs/stdlib/built-ins).
 
