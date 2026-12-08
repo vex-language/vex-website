@@ -719,7 +719,7 @@ error: match doesn't handle '(_, false)'
 
 What counts as covered:
 
-- **Enums** are covered when every case is, with its values covered too.
+- **Enums** are covered when every case is, with its values covered too. A [`@nonExhaustive`](/docs/language/enums#non-exhaustive-enums) enum of another package also needs a `_` arm, since it may gain cases.
 - **`bool`** is covered by `true` and `false`.
 - **Records** are covered when every combination of their fields is.
 - **Lists** are covered by `[]` together with `[_, ...]`, or by any set of lengths that ends with a `...` pattern.
@@ -823,7 +823,21 @@ one digit
 [2, 3]
 ```
 
-There is no `while case` or `guard case`. For optionals, use [`if let`, `guard let` and `while let`](/docs/language/optionals).
+A `case` condition also works in `while` and `guard`, and as one of several conditions separated by commas, before or after `let` bindings and `bool` tests. Its names are visible to the conditions after it:
+
+```vex
+if let s = find(id), s case rect(w, h), w == h {
+    println("square {w}")
+}
+guard event case tap(x, y) when x >= 0, inside(x, y) else {
+    return                                // x and y are bound from here on
+}
+while i < items.len, items[i] case circle(r) {
+    i += 1
+}
+```
+
+`when` after a `case` condition means the same as a comma condition after it. A `case` condition doesn't have to cover every value. For optionals, use [`if let`, `guard let` and `while let`](/docs/language/optionals); see [Control flow](/docs/language/control-flow#if-case) for more.
 
 ## Destructuring with let, var and for
 

@@ -452,6 +452,33 @@ To share one list, declare it as `let squares: [Shape] = [...]`, or make the fun
 
 Members that aren't part of the interface aren't reachable through it. To get the concrete type back, test the value with `is` or `as?` (see [Type tests](/docs/language/types#type-tests)) or match it with a type pattern (see [Patterns](/docs/language/patterns)). Often a method on the interface, or an [enum](/docs/language/enums), is the simpler design.
 
+`is` and `as?` unwrap an optional interface value first, as in Swift: with `view: View?`, `view as? Text` is `nil` when `view` is, `view is Text` is `false` for `nil`, and after `if view is Text` it is a `Text`. The same goes for `AnyHashable?`:
+
+```vex title="optional_is.vx"
+interface View { fn build() -> string }
+struct Text: View {
+    text: string
+    fn build() -> string => text
+}
+
+fn describe(view: View?) -> string {
+    if view is Text {
+        return "text {view.text}"
+    }
+    return "no text"
+}
+
+fn main() {
+    let v: View? = Text(text: "hi")
+    let none: View? = nil
+    println(describe(v), describe(none), none is Text, none as? Text)
+}
+```
+
+```text title="Output"
+text hi no text false nil
+```
+
 ```vex title="no_downcast.vx"
 interface Shape {
     fn area() -> float
@@ -985,7 +1012,7 @@ Calling a static member the constraint doesn't require is an error: `T.missing()
 
 ## Sealed interfaces
 
-`sealed interface` closes an interface: only structs and enums of the same module can implement it. The compiler then knows every type a value can be, as with Kotlin's and Dart's sealed types, so a `match` needs no `_` arm once every type has one:
+`sealed interface` closes an interface: only structs and enums of the same package or project can implement it, in any of its modules. The compiler then knows every type a value can be, as with Kotlin's and Dart's sealed types, so a `match` needs no `_` arm once every type has one:
 
 ```vex title="sealed.vx"
 sealed interface Result {}
@@ -1085,7 +1112,8 @@ round, radius 2.0 square 3.0
 ```
 
 - A type is covered by a typed pattern `f: Failed`, a struct pattern that only binds fields, such as `Loading()` or `Ok(:value)`, or `_`. Struct patterns that test values, such as `Ok(value: 0)`, and arms with `when` cover only some values, as for enums.
-- In other modules, a struct, enum or interface can't list a sealed interface, or one that extends it, after `:`. A match there must still name each type; one that is private to its module needs a `_` arm.
+- In other packages, a struct, enum or interface can't list a sealed interface, or one that extends it, after `:`. A match there must still name each type; one that is private to its module needs a `_` arm.
+- Types declared in test code (`_test.vx` files and modules under `test/`) and in a package's `bench/` programs may implement a sealed interface of their package, as fakes, but matches don't count them: the package's own `match` stays complete without an arm for them. A value of such a type that reaches a match with no arm for it stops the test with `match has no arm for TestBox, a type declared in tests`.
 - A generic sealed interface works the same for types that name an instance, `struct Word: Token<string>`. When a generic struct or enum implements a sealed interface, a match on it needs `_`, since it can't list every instance.
 - `sealed` is only a keyword before `interface`, so it can still name a variable.
 
@@ -1107,6 +1135,7 @@ round, radius 2.0 square 3.0
 - Defaults call the implementing type's versions of other members. An interface can give defaults for members of the interfaces it extends; the most specific wins, and two unrelated defaults with the same name must be resolved by the type.
 - An interface value exposes only the interface's members, prints as the value inside, and can't be compared with `==`, even when the interface extends `Equatable`. `is`, `as?` and type patterns get the concrete type back, and `runtimeType` gives it as a [`Type`](/docs/language/types#dynamic-types).
 - A `match` on an interface value needs a `_` arm, unless the interface is [sealed](#sealed-interfaces) and every type has an arm.
+- `is` and `as?` on an optional interface value unwrap it: `nil` is never any type.
 - A list literal of mixed types needs a written interface type. An existing `[Square]` passed as a `[Shape]` is copied.
 - Interface values can't be sent to [isolates](/docs/concurrency/isolates).
 - `extension Shape { ... }` adds methods to every `Shape` that can't be replaced; see [Extensions](/docs/language/extensions#extending-interfaces).

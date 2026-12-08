@@ -94,7 +94,7 @@ An extension can also add a [`toString`](/docs/language/structs#tostring) method
 
 ### Extensions can't add fields
 
-An extension can't add stored data, since every existing value of the type would need room for it. Compute the value with a getter instead:
+An extension can't add stored data, since every existing value of the type would need room for it, and that includes a `lazy let` field (`extensions can't add lazy fields, which need storage`). Compute the value with a getter instead:
 
 ```vex title="no_fields.vx"
 struct Point { x: int }
@@ -748,7 +748,7 @@ error: method 'wrap' of the extension is private to text
 
 A file that doesn't import `text` doesn't see `shout` at all: `string has no method 'shout'`. Two modules can each add a private member with the same name without clashing.
 
-Extensions of types from other modules are written with the module name: `extension shapes.Point { ... }`. They can only use that type's `pub` fields and methods. See [Modules](/docs/projects/modules).
+A type from another module is named as anywhere else: `extension Point { ... }`, since an import makes its names usable without a prefix, or `extension shapes.Point { ... }` with the module name. They can only use that type's `pub` fields and methods. See [Modules](/docs/projects/modules).
 
 ## Extension types
 

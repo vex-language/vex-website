@@ -62,8 +62,33 @@ By convention type parameters are single capital letters (`T`, `U`, `K`, `V`) or
 
 The compiler works out the type arguments in two ways:
 
-1. **From the arguments.** `first([3, 1, 2])` passes a `[int]`, so `T` is `int`.
-2. **From the expected type**, when the arguments don't say. `let e: [int] = empty()` makes `T` an `int`.
+1. **From the expected type.** The type the context expects (an annotation, a parameter, a return type, a field's default, a list or map element, the target of an assignment) gives the type arguments first, and the arguments then convert to them as they would to written ones: a value wraps in an optional, a struct becomes an interface, a list of structs a list of interfaces. `let e: [int] = empty()` makes `T` an `int`, and `let b: Box<float?> = Box(value: 12.0)` makes it a `float?`.
+2. **From the arguments**, when the expected type says nothing about them, or the arguments don't fit the types it gives. `first([3, 1, 2])` passes a `[int]`, so `T` is `int`.
+
+```vex title="context.vx"
+interface Shape { fn area() -> float }
+struct Circle: Shape { r: float; fn area() -> float => 3.0 * r * r }
+
+struct Box<T> { value: T }
+
+fn listOf<T>(a: T, b: T) -> [T] => [a, b]
+fn take(b: Box<int?>) { println(b.value) }
+
+fn main() {
+    let b: Box<float?> = Box(value: 12.0)
+    let xs: [int?] = listOf(1, 2)
+    let s: Box<Shape> = Box(value: Circle(r: 1.0))
+    take(Box(value: 7))
+    println(b.runtimeType, xs, s.value.area())
+}
+```
+
+```text title="Output"
+7
+Box<float?> [1, 2] 3.0
+```
+
+An argument that can't convert to the expected type arguments is an error that names both types: `let bad: Box<float?> = Box(value: "x")` gives `expected Box<float?>, found Box<string>`.
 
 When neither tells, write the types after the name, with no space before `<` and `(`:
 
@@ -186,7 +211,7 @@ settings home nil
 Pair<string, int>(first: "ann", second: 31) Pair<int, string>(first: 31, second: "ann")
 ```
 
-- The type arguments are inferred from the constructor's arguments, or from the expected type: `let d: Box<[int]> = Box(value: [])`.
+- The type arguments are inferred from the expected type, or from the constructor's arguments: `let d: Box<[int]> = Box(value: [])`.
 - `Stack()` with nothing to infer from is reported as `can't tell the type of T in this call to Stack`, with the hint `write it: Stack<int>(...)`.
 - A generic struct prints with its type arguments: `Pair<string, int>(...)`.
 - A generic struct can't have `static const` members: `a generic struct can't have constants`.
@@ -670,7 +695,7 @@ Types nested without end, such as a `Node<T>` field holding `Node<[T]>`, would n
 ## Rules and edge cases
 
 - Functions, structs, enums, methods, interfaces and type aliases can have type parameters.
-- Type arguments are inferred from the arguments, then from the expected type; otherwise write them as `name<T>(...)` with no spaces.
+- Type arguments are inferred from the expected type first, then from the arguments; otherwise write them as `name<T>(...)` with no spaces.
 - Without a constraint, `T` supports storing, passing, returning and printing only.
 - Constraints: `Equatable`, `Comparable`, `Hashable`, any interface, or several joined with `&`.
 - A constraint is checked at each use: `biggest needs T to be Comparable, but P isn't`.
