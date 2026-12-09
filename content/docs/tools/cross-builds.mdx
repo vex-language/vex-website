@@ -159,6 +159,79 @@ vex: an iOS app is built and launched by Xcode, so vex can't build a program for
 - `os.target` is `.ios`, and `os.isSimulator` is `true` in a simulator build and `false` in every other. iOS apps can't start other programs, so `os.run`, `os.output` and [`process.start`](/docs/stdlib/process) throw there. [`vex:storage`](/docs/stdlib/storage) keeps its data in the app's container.
 - `[c.ios]` sections of `package.toml` apply to every iOS target, and `[c.ios-sim-arm64]` and the like to one.
 
+### XCFrameworks
+
+`--xcframework` with `--archive` or `--shared` builds the library for every Apple slice and joins them with `xcodebuild -create-xcframework` into one `<name>.xcframework`, which an app or a Swift package adds as a single dependency:
+
+```sh
+vex build --archive --xcframework counter.vx
+```
+
+```text title="Output"
+Built counter.xcframework for ios-arm64, ios-sim-arm64 + ios-sim-x64, macos-arm64 + macos-x64, with its header counter/counter.h and module counter
+Link it with: -lm
+```
+
+<Files>
+  <Folder name="counter.xcframework" defaultOpen>
+    <File name="Info.plist" />
+    <Folder name="ios-arm64" />
+    <Folder name="ios-arm64_x86_64-simulator" />
+    <Folder name="macos-arm64_x86_64" />
+  </Folder>
+</Files>
+
+- The slices are `ios-arm64` for devices, `ios-sim-arm64` and `ios-sim-x64` joined with `lipo` into the simulator slice, and `macos-arm64` and `macos-x64` into the Mac slice. `--target` narrows that to a comma-separated list, such as `--target ios-arm64,ios-sim-arm64` for an iOS-only app on Apple silicon Macs.
+- `--min-os 17.0` sets the iOS slices' deployment target (18.0 without it), and `--min-os ios=17.0,macos=14.0` the Mac slices' too, which otherwise run on macOS 13 and later.
+- Each slice has `Headers/<module>/<name>.h` and a `module.modulemap` beside it, so Swift says `import <module>` and C includes `<module>/<name>.h`. The module is the name with each character that can't be in an identifier replaced by `_`.
+- `-o` names the xcframework, and an existing one is replaced. The slices compile in parallel.
+
+A Swift package uses it as a binary target. With the library from [Exporting Vex functions to C](/docs/projects/c-interop#exporting-vex-functions-to-c), the first call starts the program, so the Swift code just calls in:
+
+```vex title="counter.vx"
+var count = 0
+
+export fn counter_add(n: int) -> int {
+    count += n
+    return count
+}
+
+fn main() {
+    println("counter started")
+}
+```
+
+```swift title="Package.swift"
+// swift-tools-version:5.9
+import PackageDescription
+
+let package = Package(
+    name: "demo",
+    platforms: [.macOS(.v13)],
+    targets: [
+        .binaryTarget(name: "counter", path: "counter.xcframework"),
+        .executableTarget(name: "demo", dependencies: ["counter"], linkerSettings: [.linkedLibrary("m")]),
+    ]
+)
+```
+
+```swift title="Sources/demo/main.swift"
+import counter
+
+print(counter_add(2))
+print(counter_add(40))
+```
+
+```sh
+swift run demo
+```
+
+```text title="Output"
+counter started
+2
+42
+```
+
 ### The Xcode build phase
 
 `vex build --xcode` is meant for a Run Script build phase of an app's own Xcode project, so the phase is one line that never changes:
@@ -211,7 +284,34 @@ Built libapp.so and its header app.h
 - Extern functions of packages with C for Android run on the thread's stack when called from a task, which JNI calls need.
 - `os.target` is `.android`. The NDK has no TLS or cryptography library: `vex:net` sockets work, but TLS fails with `TLS isn't available on Android yet`, and a program that calls `vex:crypto` doesn't build for Android yet.
 
-A Gradle task that builds the libraries as part of an Android app's build, as `--xcode` does for Xcode, is planned (V-408 on the [roadmap](/roadmap)).
+### The Gradle task
+
+<Callout type="warn" title="Preview">
+`vex build --gradle` builds the libraries as shown below; it hasn't yet been checked inside an app's Gradle build on a device.
+</Callout>
+
+`vex build --gradle` is meant for a task of an Android app's Gradle build, once per variant, as `--xcode` is for Xcode. It builds `lib<name>.so` for each ABI into the variant's `jniLibs` folder:
+
+```sh
+vex build --gradle -o build/jniLibs --abis arm64-v8a,x86_64 --min-os 24 --build-type debug
+```
+
+```text title="Output"
+Built /work/gapp/build/jniLibs/<abi>/libgapp.so for arm64-v8a, x86_64 (debug, API level 24)
+```
+
+| Flag | Effect |
+|---|---|
+| `-o folder` | Required: the variant's generated `jniLibs` folder |
+| `--abis list` | Gradle's ABI names, comma-separated: `arm64-v8a`, `armeabi-v7a` and `x86_64` (default: all three) |
+| `--min-os level` | The variant's `minSdk` (default: the app's `android-min`, else 26) |
+| `--build-type name` | The variant's build type; a name containing `debug`, in any case, builds as `--debug` does, others are release builds |
+| `--lib-name name` | The library's name, in place of the package name, for a framework whose activity loads a fixed name |
+
+- Libraries are rewritten only when they change, and those of ABIs no longer asked for are removed, since Gradle packages every ABI folder it finds.
+- Debug builds send standard output and error to logcat. Release builds leave them alone, so a store build doesn't write to logcat, unless the app's `[app]` table has `release-logs = true`.
+- The project is the folder named after `--gradle`, else the nearest one with a `package.toml` at or above the current folder, which for a Gradle task is the module folder, such as `android/app`.
+- Gradle passes nothing through the environment, so everything comes from the flags, and the build never goes to an [extension](/docs/tools/cli#claimed-projects) that claims the project.
 
 ## Windows target
 

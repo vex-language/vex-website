@@ -1289,8 +1289,8 @@ Rules for exported functions:
 - They can't return strings yet: `export functions can't return strings yet, since C would hold memory Vex manages`. Return a handle, or let C pass in a buffer.
 - They can't be generic or throw. Catch errors inside and return a status.
 - Only top-level functions can be exported, and `main` can't be.
-- The name is the C symbol, so it must not clash with a C library function (`export function 'strlen' would clash with the C library function of that name`), with the runtime's own exports (`vex_start`, `vex_poll`, `vex_poll_until`, `vex_now_ns`, `vex_release`, `vex_wake_fd`, `vex_stop` and `vex_collect_idle`), or start with `vx_`, which is reserved for the runtime.
-- C can call them while the Vex program runs, on the thread that runs it: from code that Vex called, or from a callback. A call from a thread that doesn't run Vex stops the program with a message.
+- The name is the C symbol, so it must not clash with a C library function (`export function 'strlen' would clash with the C library function of that name`), with the runtime's own exports (`vex_start`, `vex_poll`, `vex_poll_until`, `vex_now_ns`, `vex_release`, `vex_wake_fd`, `vex_stop`, `vex_is_running` and `vex_collect_idle`), or start with `vx_`, which is reserved for the runtime.
+- C can call them while the Vex program runs, on the thread that runs it: from code that Vex called, or from a callback. In a [library](#libraries-for-a-host-app), the first call starts the program if the host hasn't. A call from a thread that doesn't run Vex stops the program with a message.
 
 ## Libraries for a host app
 
@@ -1308,6 +1308,7 @@ A library has no C `main`; its host calls:
 void vex_start(void);    // once, on the thread that runs Vex code from then on
 int64_t vex_poll(void);  // from the host's run loop, as often as it asks
 void vex_stop(void);     // optionally, to end the program before unloading or restarting it
+bool vex_is_running(void);  // whether the program runs, from any thread
 
 int64_t vex_poll_until(int64_t deadline_ns);  // vex_poll within a frame's time
 int64_t vex_now_ns(void);                     // the clock that deadline is on
@@ -1316,16 +1317,69 @@ int vex_wake_fd(void);                        // readable when vex_poll has work
 ```
 
 - `vex_start` prepares the runtime on the calling thread, runs the program's `main` and returns. Tasks, timers and callbacks that `main` left pending run in the host's later calls of `vex_poll`, which returns the milliseconds until the next timer, or -1 when nothing is pending. An `async fn main()` runs as the first task until it first waits.
+- A host that never calls `vex_start` can leave it to the library: the first call of an `export fn` starts the runtime on its thread and runs `main`, exactly as `vex_start` would, then makes the call. So a native app that shows one Vex screen just calls into it, from the main thread, when the screen first appears. From then on everything is as after `vex_start`: that thread runs Vex and calls `vex_poll`. A host whose first call may come from a worker, render or audio thread calls `vex_start` on its main thread first. `vex_poll` and the other entry points don't start the program, and calling `vex_start` once it runs is an error. Only the first start is lazy: after `vex_stop`, calling an `export fn` stops the process with `error: <fn> was called after vex_stop ended the program`; call `vex_start` to start it again.
 - `vex_poll` must be called from the host's run loop, never from C that async code called: that stops the program with `vex_poll called from async code; call it from the platform's run loop`.
 - `vex_poll_until(deadline_ns)` is `vex_poll` for a host that runs Vex once a frame, so a burst of ready tasks can't overrun the frame. It runs ready work until nothing more is ready or `vex_now_ns()` reaches the deadline, then returns 0 while work is left, so the host polls again next frame. The deadline is checked between tasks, so a call overruns by at most the rest of the task running then, up to its next `await`, and at least one task runs per call.
 - `vex_now_ns()` gives nanoseconds on the clock deadlines use: `CLOCK_MONOTONIC` on macOS, iOS, Linux and Android, where it matches Java's `System.nanoTime()` and so Choreographer's frame times, and the performance counter on Windows. It may be called from any thread, before `vex_start` too.
 - `vex_collect_idle(deadline_ns)` moves the collector's pause out of the frames: called when a frame's work is done, with the time the next frame starts, it collects only when enough was allocated since the last collection and the pause is predicted to end before the deadline, and returns 1 if it collected. It is `runtime.collectIdle` of `vex:runtime` for C.
 - Instead of calling `vex_poll` on a timer, a host can sleep on `vex_wake_fd()`, a descriptor that becomes readable whenever `vex_poll` has work that didn't come from the host's thread: a timer coming due, an isolate's result, a channel message, an `async fn` callback from a C thread, or a socket a task waits for. iOS and macOS apps watch it with a `dispatch_source` read source on the main queue, Android with `ALooper_addFd`, other hosts with `poll`. It is a kqueue on Apple systems and an epoll descriptor on Linux and Android; on Windows it is -1.
 - `vex_stop` ends the program, so the host can unload a shared library or call `vex_start` again, as hot reload does. It stops every isolate at its next wait, drops pending tasks and timers, closes the wake descriptor and frees the heap; the next `vex_start` builds the variables afresh and runs `main` again. Call it on the thread that called `vex_start`, outside any call into Vex.
-- Calling an `export fn`, `vex_poll` or `vex_collect_idle` before `vex_start`, or from another thread, stops the program with a message that names the function. A library leaves the host's signal handlers alone, so running out of stack is reported by the host's crash handling, and calling `os.onSignal` in one stops the program with an error.
+- Calling `vex_poll` or `vex_collect_idle` before the program starts, or any of them or an `export fn` from another thread, stops the program with a message that names the function. A library leaves the host's signal handlers alone, so running out of stack is reported by the host's crash handling, and calling `os.onSignal` in one stops the program with an error.
 - A static library holds one object with the runtime and the program's C sources; `vex build` prints the libraries and frameworks the host links with it. Shared libraries are built for this system, macOS for either processor, iOS, Android, or Windows with LLVM-MinGW; static libraries for any `--target` with an operating system except Windows.
 
-`--target ios-arm64`, `ios-sim-arm64` and `ios-sim-x64` build these libraries for iPhones and the iOS Simulator, `android-arm64`, `android-armv7` and `android-x64` for Android apps with the NDK, and `vex build --xcode` builds them from an Xcode Run Script phase. See [Cross builds](/docs/tools/cross-builds) for the targets, `--min-os` and the Xcode build phase.
+A C host that never calls `vex_start`, with the `counter.vx` program below built by `vex build --archive counter.vx`:
+
+```vex title="counter.vx"
+var count = 0
+
+export fn counter_add(n: int) -> int {
+    count += n
+    return count
+}
+
+fn main() {
+    println("counter started")
+}
+```
+
+```c title="host.c"
+#include <stdio.h>
+#include "counter.h"
+
+int main(void) {
+    printf("running: %d\n", vex_is_running());
+    printf("%lld\n", (long long)counter_add(2));
+    printf("%lld\n", (long long)counter_add(3));
+    printf("running: %d\n", vex_is_running());
+    return 0;
+}
+```
+
+```sh
+vex build --archive counter.vx && clang host.c libcounter.a -lm -o host && ./host
+```
+
+```text title="Output"
+Built libcounter.a and its header counter.h
+Link it with: -lm
+running: 0
+counter started
+2
+5
+running: 1
+```
+
+**One runtime per process.** A process runs one Vex runtime, with one heap, event loop and set of globals. When a library starts, by `vex_start` or by its first `export fn` call, it looks for another Vex library already running in the process and stops if it finds one, naming both files:
+
+```text
+error: the Vex library /app/libother.dylib can't start, since the Vex library /app/libcounter.dylib already runs in this process; a process runs one Vex runtime, so build the Vex code of both into one library, or call vex_stop on the other first
+```
+
+- A library stopped with `vex_stop` doesn't count, so hot reload, which stops one build and loads the next, works, and so do several libraries that run one after another.
+- Two static libraries can't be linked into one program at all: the linker stops with duplicate symbols such as `vex_start`. Build the Vex code an app uses into one library, with its packages as dependencies.
+- The search uses `dyld` on macOS and iOS, `dl_iterate_phdr` on Linux and Android and the module list on Windows. A library linked into the app's executable is found only where the executable exports its symbols, as it does on Apple systems, and on Android a library loaded into another linker namespace is hidden from the search.
+
+`--target ios-arm64`, `ios-sim-arm64` and `ios-sim-x64` build these libraries for iPhones and the iOS Simulator, `android-arm64`, `android-armv7` and `android-x64` for Android apps with the NDK, `vex build --archive --xcframework` joins the Apple ones into one [XCFramework](/docs/tools/cross-builds#xcframeworks), `vex build --xcode` builds them from an Xcode Run Script phase, and `vex build --gradle` from an Android app's [Gradle task](/docs/tools/cross-builds#the-gradle-task). See [Cross builds](/docs/tools/cross-builds) for the targets, `--min-os` and the Xcode build phase.
 
 **Exported symbols.** A shared library exports the runtime's entry points, the program's `export fn`s and the symbols the `exports` keys of `[c]` sections name, the project's and its packages'. Its other C symbols are hidden, so two libraries loaded into one app don't clash. On Windows every global symbol is exported, as MinGW does.
 
