@@ -157,6 +157,26 @@ pipe
 - `p.stdout` reads what the program prints to either stream, as it comes, and `p.stderr` throws `notPiped`; `p.stdin` writes its input, which it gets a line at a time.
 - Echo is off, so input doesn't come back as output, and lines end in `\n` as printed rather than the terminal's `\r\n`; the program may change both. The terminal is 80 by 24.
 - `p.stdin.close()` sends the end-of-file character, so `cat` and `sed` finish. Closing both `stdin` and `stdout` hangs up the terminal, which stops a program that ignores its input with `SIGHUP`.
+- Otherwise the terminal stays open until the program has exited, so one that closes its own streams before it exits, as GNU `cat` does, isn't hung up on the way out and its exit status is its own:
+
+```vex title="pty_close.vx"
+import "vex:process"
+
+async fn main() throws {
+    let script = "echo done; exec 0<&- 1>&- 2>&-; sleep 0.2; exit 3"
+    let p = try process.start(["sh", "-c", script], pty: true)
+    for await line in p.stdout.lines() {
+        println(line)
+    }
+    println(await p.wait())
+}
+```
+
+```text title="Output"
+done
+exit code 3
+```
+
 - Output is read for the program at once and held until read, also after it exits, as a pipe holds it.
 
 ## Errors

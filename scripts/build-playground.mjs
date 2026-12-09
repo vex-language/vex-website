@@ -12,8 +12,10 @@ const out = path.join(root, 'public', 'playground');
 
 const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8', ...opts }).trim();
 
+// A tagged release commit is named by its release, as `vex version` names it; any other commit is a dev build.
 const commit = run('git', ['-C', lang, 'rev-parse', '--short', 'HEAD']);
-const version = `0.1.0-dev+${commit}`;
+const tag = run('git', ['-C', lang, 'tag', '--points-at', 'HEAD', '--list', 'v[0-9]*']).split('\n').find(Boolean);
+const version = tag ? tag.slice(1) : `0.1.0-dev+${commit}`;
 
 // A throwaway module that points at the language checkout, so no paths are stored in this repository.
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'vex-playground-'));

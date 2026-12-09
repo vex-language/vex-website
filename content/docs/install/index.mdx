@@ -26,7 +26,7 @@ vex version
 ```
 
 ```text
-vex 0.2.0
+vex 0.3.0
 ```
 
 </Step>
@@ -35,16 +35,18 @@ vex 0.2.0
 ### Say hello
 
 ```sh
-vex new hello
-cd hello
-vex run
+vex new hello && cd hello && vex run
 ```
 
 ```text title="Output"
+Created the program hello in hello
+
+  cd hello
+  vex run
 Hello, world!
 ```
 
-If you see the greeting, everything works.
+If you see `Hello, world!`, everything works. `vex new` also made `hello` a git repository, with nothing committed yet.
 
 </Step>
 </Steps>

@@ -586,8 +586,20 @@
             "size": "S"
           },
           {
+            "id": "V-935",
+            "text": "Default type arguments: `struct NavigationStack<R: Hashable = NoRoute>`, also on enums, functions and methods; a parameter that written arguments, the expected type and the arguments leave open takes its default instead of failing with \"can't tell the type\", so the UI framework's `NavigationStack { Home() }` compiles without `<int>`; defaults come after the other parameters, meet the constraints at the declaration, may name earlier parameters, fill partial written lists (`Pair<int>`), and let a type with all defaults be written bare; shown by `vex doc`, `--emit-api` (`default` of a type parameter) and hover",
+            "status": "done",
+            "size": "S"
+          },
+          {
             "id": "V-878",
             "text": "Type arguments from the expected type: an annotation, parameter, return type, field default, list or map element or assignment target seeds a generic struct's, enum's or function's type arguments before its arguments are checked, so `let s: State<float?> = State(12.0)` makes a `State<float?>` and the argument widens as it would against `State<float?>(12.0)`; when the arguments don't fit the seeded types, or the expected type says nothing, the arguments decide",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-936",
+            "text": "Conformance of structs with untyped fields: when another struct's default (`home = Home()`) works out a struct's field types before its own turn, the interfaces it lists are still checked, so `Home` stays a `View` instead of `expected View, found Home` wherever it is used; it happened in one module, across modules and packages, with or without `internal`",
             "status": "done",
             "size": "S"
           },
@@ -791,8 +803,26 @@
           {
             "id": "V-861",
             "text": "Identity equality for reference structs by listing an interface, so `==` means `===` without writing it out",
-            "status": "todo",
+            "status": "done",
             "size": "S"
+          },
+          {
+            "id": "V-926",
+            "text": "`Self` in the body of an interface's default method, as in an added method: each implementing type gets its own copy, so `fn unchanged(old: View) -> bool => if let o = old as? Self { o == self } else { false }` works as a replaceable default without a helper in an extension",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-927",
+            "text": "Debug-only fields: `@debugOnly internal origin: SourceLocation = #callerLocation` exists only in debug builds and takes no space in release ones; the compiler allows reading it only where `os.isDebug` is known to be true, and it isn't a constructor parameter",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-928",
+            "text": "Weak references: `Weak<T: Identity>` and an identity-keyed `WeakMap<K: Identity, V>` whose entries go when the key is collected, for debug side tables, caches and DevTools",
+            "status": "todo",
+            "size": "M"
           },
           {
             "id": "V-862",
@@ -1319,9 +1349,9 @@
           },
           {
             "id": "V-921",
-            "text": "Non-escaping closure parameters for user functions: closures passed where the compiler proves they don't escape get stack environments, as the built-in helpers' closures do",
-            "status": "todo",
-            "size": "M"
+            "text": "Non-escaping closure parameters for user functions: closures passed where the compiler proves they don't escape get stack environments, as the built-in helpers' closures do (M) (done by V-887, #322)",
+            "status": "done",
+            "size": null
           }
         ]
       },
@@ -1361,8 +1391,26 @@
           {
             "id": "V-515",
             "text": "Extension commands: frameworks installed in `<vex-sdk>/extensions/` add `vex` subcommands, `vex new` templates and `vex doctor` checks through an `extension.toml`, with `vex-<cmd>` on `PATH` as a fallback; the UI framework's app commands use it",
-            "status": "todo",
+            "status": "done",
             "size": "M"
+          },
+          {
+            "id": "V-934",
+            "text": "`vex new` makes the new project a git repository, as `cargo new` does: `git init` with a `.gitignore` for build output, unless git is missing or the folder is already inside a repository; `--no-git` turns it off",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-929",
+            "text": "An extension claims several tables of package.toml: `[project] tables = [\"app\", \"module\"]` replaces `table = \"app\"`, so the UI framework claims add-to-app modules as well as apps; two extensions claiming one table are an error naming both",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-930",
+            "text": "API description: `vex build --emit-api <file>` (alias `vex doc --json`) writes a package's pub API as versioned JSON built from the `vex doc` model: types, fields with visibility, functions with parameters, defaults, generics, throws, async and `export fn` C names, a walkable type grammar, doc comments with their links and source locations, sorted and free of absolute paths, with a JSON Schema in docs/design, so the UI framework can generate Swift and Kotlin wrappers for typed host messages",
+            "status": "done",
+            "size": "S"
           },
           {
             "id": "V-516",
@@ -1620,6 +1668,18 @@
           {
             "id": "V-618",
             "text": "`vex_poll` called from inside a task is a runtime error that names the cause, instead of returning 0 and running nothing; `Future.isDone`",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-931",
+            "text": "One Vex runtime per process: each library exports `vex_is_running`, and `vex_start` looks for it in the other loaded libraries (dyld, `dl_iterate_phdr`, the Windows module list) and stops with a message naming both when another runtime runs; a stopped one, as hot reload leaves, doesn't count, and two static libraries already fail to link",
+            "status": "done",
+            "size": "S"
+          },
+          {
+            "id": "V-933",
+            "text": "Lazy start in a library: when the host never called `vex_start`, the first call of an `export fn` starts the runtime on its thread and runs `main` as `vex_start` would, for one test of a thread-local value per call; only the first start of a loaded library is lazy, so an export call after `vex_stop` stays an error, and calls from other threads keep the entry-check error",
             "status": "done",
             "size": "S"
           },

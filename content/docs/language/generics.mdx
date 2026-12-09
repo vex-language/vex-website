@@ -212,7 +212,7 @@ Pair<string, int>(first: "ann", second: 31) Pair<int, string>(first: 31, second:
 ```
 
 - The type arguments are inferred from the expected type, or from the constructor's arguments: `let d: Box<[int]> = Box(value: [])`.
-- `Stack()` with nothing to infer from is reported as `can't tell the type of T in this call to Stack`, with the hint `write it: Stack<int>(...)`.
+- `Stack()` with nothing to infer from is reported as `can't tell the type of T in this call to Stack`, with the hint `write it: Stack<int>(...)`, unless `T` has a [default](#default-type-arguments).
 - A generic struct prints with its type arguments: `Pair<string, int>(...)`.
 - A generic struct can't have `static const` members: `a generic struct can't have constants`.
 - Every field of a generic struct needs a written type, even one with a default: `label = "box"` gives `fields of a generic struct need a type`. Write `label: string = "box"`.
@@ -238,6 +238,87 @@ fn main() {
 ```
 
 A call with only a trailing block can carry type arguments before the block: `Keyed<int, string> { id in "user {id}" }` creates the struct with the block as its last field, and `Keyed<int, string>.of { ... }` calls a static method. See [Trailing blocks](/docs/language/closures#values-from-if-and-match-and-generic-types).
+
+## Default type arguments
+
+A type parameter of a struct, enum, function or method can name a default after `=`, as in TypeScript and Rust. It is taken when nothing else tells the type: written type arguments come first, then the expected type and the arguments, and only then the default, so a call never fails with "can't tell the type" for a defaulted parameter:
+
+```vex title="default_args.vx"
+/// The route of a stack that never pushes one.
+enum NoRoute: Hashable { none }
+
+struct Stack<R: Hashable = NoRoute> {
+    path: [R] = []
+}
+
+struct Pair<A, B = A> {
+    first: A
+    second: B
+}
+
+fn empty<T = int>() -> [T] => []
+
+fn main() {
+    let plain = Stack()
+    let named = Stack(path: ["home", "cart"])
+    let typed: Stack<int> = Stack()
+    let held: Stack = plain
+    println(plain.runtimeType, named.runtimeType, typed.runtimeType, held.runtimeType)
+
+    let p = Pair<int>(first: 1, second: 2)
+    println(p.runtimeType, empty().runtimeType)
+}
+```
+
+```text title="Output"
+Stack<NoRoute> Stack<string> Stack<int> Stack<NoRoute>
+Pair<int, int> [int]
+```
+
+- `Stack()` takes the default, `Stack(path: ["home", "cart"])` infers `string` from the argument, and `let typed: Stack<int>` from the expected type.
+- In a type, a generic type whose parameters all have defaults can be written without `< >`: `let held: Stack = plain`.
+- A default can name the parameters before it, as `B = A` does, but not itself or those after it. Written type arguments fill the parameters in order and the rest take their defaults, so `Pair<int>` is `Pair<int, int>`.
+- A default of a `pub` declaration can't name a private type. Interfaces, type aliases and extensions can't give defaults.
+- Vex has no `Never` type, so a parameter that a use may not need, such as the route of a stack with one screen, defaults to a small placeholder type declared next to it, as `NoRoute` above.
+
+Parameters with defaults come after those without, as default arguments of functions do:
+
+```vex title="default_order.vx"
+struct Pair<A = int, B> {
+    first: A
+    second: B
+}
+
+fn main() {}
+```
+
+```text title="Output"
+error: type parameter 'B' needs a default, since 'A' before it has one
+ --> default_order.vx:1:22
+  |
+1 | struct Pair<A = int, B> {
+  |                      ^ give it a default, or move it before A
+```
+
+A default must meet the parameter's constraints, checked at the declaration rather than at a use:
+
+```vex title="default_constraint.vx"
+struct Bag<T: Hashable = [int]> {
+    items: [T: int] = [:]
+}
+
+fn main() {}
+```
+
+```text title="Output"
+error: the default needs T to be Hashable, but [int] isn't
+ --> default_constraint.vx:1:26
+  |
+1 | struct Bag<T: Hashable = [int]> {
+  |                          ^^^^^ Hashable types are int, string, bool, Bytes, enums whose cases carry no values, records of those, and structs and enums that list Hashable
+```
+
+More type arguments than parameters, or fewer than those without defaults, is an error such as `Pair takes 1 to 2 type arguments, found 3`.
 
 ## Generic enums
 
@@ -405,6 +486,7 @@ The compiler checks generic code once, against its constraints, rather than at e
 | `Equatable` | `==`, `!=`, `list.contains` | `int`, `float`, `bool`, `string`, enums whose cases carry no values, structs and enums that define `operator ==`, structs and enums that list `Equatable` or `Hashable`, and lists, maps, optionals and records of these |
 | `Comparable` | `<`, `<=`, `>`, `>=`, and `==` | `int`, `float`, `string`, enums whose cases carry no values, structs that define `operator <` and `operator ==`, and enums that define `operator <` and have `==` |
 | `Hashable` | map keys, and `==` | `int`, `bool`, `string`, enums whose cases carry no values, records of these, and structs and enums that list `Hashable` |
+| `Identity` | `==` and map keys, by identity | structs that list `Identity` or implement an interface that extends it, and those interfaces; see [Comparing by identity](/docs/language/structs#comparing-by-identity) |
 
 ```vex title="constraints.vx"
 fn largest<T: Comparable>(xs: [T]) -> T? {
@@ -695,9 +777,9 @@ Types nested without end, such as a `Node<T>` field holding `Node<[T]>`, would n
 ## Rules and edge cases
 
 - Functions, structs, enums, methods, interfaces and type aliases can have type parameters.
-- Type arguments are inferred from the expected type first, then from the arguments; otherwise write them as `name<T>(...)` with no spaces.
+- Type arguments are inferred from the expected type first, then from the arguments, then taken from the parameter's default; otherwise write them as `name<T>(...)` with no spaces.
 - Without a constraint, `T` supports storing, passing, returning and printing only.
-- Constraints: `Equatable`, `Comparable`, `Hashable`, any interface, or several joined with `&`.
+- Constraints: `Equatable`, `Comparable`, `Hashable`, `Identity`, any interface, or several joined with `&`.
 - A constraint is checked at each use: `biggest needs T to be Comparable, but P isn't`.
 - Generic structs and enums can't have constants. Static methods of generic structs can't be called yet.
 - Interface methods can have their own type parameters, and interfaces can require static methods, which generic code calls as `T.name(...)`.

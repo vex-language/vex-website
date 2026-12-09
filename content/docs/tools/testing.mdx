@@ -467,6 +467,7 @@ test "checks the count in debug builds" {
 - An `@expectFatal` test fails when it ends without a fatal error, when the message doesn't contain the text (the error is shown below what was expected), or when an `expect` failed before it.
 - An error thrown out of a `throws` test isn't a fatal error, and a crash in C code or a stack overflow fails the test as before. [`os.onFatalError`](/docs/stdlib/os) hooks don't run.
 - Under `vex test --release`, an `@debugOnly` test isn't run: it prints `- name (skipped: debug only)`, the summary counts it, and it doesn't change the exit status.
+- Its body may use [debug-only fields](/docs/language/structs#debug-only-fields), and a release build compiles none of it.
 
 ## Release builds of tests
 
