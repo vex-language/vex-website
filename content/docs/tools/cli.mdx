@@ -3,7 +3,7 @@ title: The vex command
 description: Every vex subcommand, argument and flag, how file and project mode work, creating projects, where binaries go, cross builds, flashing microcontrollers and their serial console, formatting, the REPL and the language server, packages, API docs, checking the toolchain, debug, trace and sanitizer builds, exit codes, and the environment variables the compiler and runtime read.
 ---
 
-`vex` is the compiler and toolchain in one command. It checks Vex source, translates it to C, calls a C compiler to build a native executable, and can run the result right away. It also creates projects, formats source files, runs a REPL and a language server for editors, fetches packages, writes API documentation and checks the tools it builds with. This page documents every subcommand as of version `0.1.0-dev`.
+`vex` is the compiler and toolchain in one command. It checks Vex source, translates it to C, calls a C compiler to build a native executable, and can run the result right away. It also creates projects, formats source files, runs a REPL and a language server for editors, fetches packages, writes API documentation and checks the tools it builds with. This page documents every subcommand as of version `0.3.0`.
 
 ## Overview
 
@@ -13,7 +13,7 @@ vex <command> [arguments]
 
 | Command | What it does |
 |---|---|
-| [`vex new [--lib] <name>`](#vex-new) | Create a project |
+| [`vex new [--lib \| --template name] <name>`](#vex-new) | Create a project |
 | [`vex run [flags] [file or folder] [-- args]`](#vex-run) | Compile and run a program |
 | [`vex build [file or folder] [-o out] [flags]`](#vex-build) | Build a native executable |
 | [`vex deploy [file or folder] [user@host[:dir]] [flags] [-- args]`](#vex-deploy) | Run a program on a board over SSH |
@@ -36,7 +36,7 @@ vex <command> [arguments]
 | [`vex version`](#vex-version) | Print the Vex version |
 | [`vex help [command]`](#vex-help) | Show help |
 
-There are no global flags other than `-h`/`--help` (the same as `vex help`) and `-v`/`--version` (the same as `vex version`).
+There are no global flags other than `-h`/`--help` (the same as `vex help`) and `-v`/`--version` (the same as `vex version`). Any other command name runs a command of an installed extension, or a program named `vex-<command>` on the `PATH`; see [Extension commands](#extension-commands).
 
 ## File mode and project mode
 
@@ -62,7 +62,7 @@ Project structure and `package.toml` are covered in [Modules and projects](/docs
 ## vex new
 
 ```text
-vex new [--lib] <name>
+vex new [--lib | --template name] [--no-git] <name>
 ```
 
 Creates a project in a new folder, ready for `vex run`, `vex test` and `vex build`:
@@ -80,6 +80,7 @@ Created the program hello in hello
 
 <Files>
   <Folder name="hello" defaultOpen>
+    <Folder name=".git" />
     <File name="package.toml" />
     <File name="main.vx" />
     <File name="main_test.vx" />
@@ -95,6 +96,7 @@ Created the program hello in hello
 | `main_test.vx` | A test of that function, run by `vex test` |
 | `README.md` | How to run, test and build it |
 | `.gitignore` | The program `vex build` writes, with its `.c` and `.dSYM` from `--debug`, and `doc/` from `vex doc` |
+| `.git` | A git repository with nothing committed yet (see below) |
 
 ```vex title="hello/main.vx"
 /// Returns a greeting for [name].
@@ -114,6 +116,8 @@ test "greets by name" {
 | Flag | Effect |
 |---|---|
 | `--lib` | Create a package for other projects to import, instead of a program |
+| `--template name` | Create the project from a template of an installed [extension](#extension-commands); a template can also declare a flag of its own, such as `--app` for `--template app` |
+| `--no-git` | Don't make the project a git repository |
 
 With `--lib`, the project is a [package](/docs/projects/packages) with no `main`: `<name>.vx` holds a `pub` function and `<name>_test.vx` its test, and the README shows how to import it with `import "package:<name>"`. Run its tests with `vex test`.
 
@@ -131,6 +135,14 @@ Created the package charts in charts
 - The folder is named after the last part of the path, which is also the package name: `vex new tools/report` creates `tools/report` with `name = "report"`. Its parent folders are created as needed.
 - The name must be a valid package name: letters, digits and `_`, not starting with a digit and not a keyword. Otherwise `vex new` suggests one and exits with status 2: `vex: 'My-App' isn't a valid package name; use letters, digits and _, not starting with a digit or being a keyword, such as My_App`.
 - The folder may already exist only when it is empty: `vex: hello already exists and isn't empty; choose another name`.
+- The new folder is made a git repository with nothing committed, as `cargo new` does, so `git add .` and a first commit are all that's left. It isn't when git isn't installed, when the folder is already inside a git repository, such as a project of a monorepo, or with `--no-git`.
+
+`vex new --app` makes an app from the app template of the Vex UI framework, which comes as an extension inside the Vex UI SDK. The plain Vex SDK has no extensions, so there `--app` is an unknown flag:
+
+```text
+flag provided but not defined: -app
+Usage: vex new [--lib | --template name | --<template flag>] [--<param> value]... [--no-git] <name>
+```
 
 ## vex run
 
@@ -222,7 +234,10 @@ Builds a native executable, or a library for a host app, and prints its path.
 | `--archive` | Build a static library, `lib<name>.a`, and its C header `<name>.h`, for a host app such as an iOS or Android one; see [Libraries for a host app](#libraries-for-a-host-app) |
 | `--shared` | Build a shared library, `lib<name>.dylib`, `lib<name>.so` or `<name>.dll`, and its C header |
 | `--reloadable` | For macOS and iOS: a shared library a running app replaces to reload the code, and `lib<name>-host.a` with the `[c]` sources listed under `host` |
+| `--xcframework` | With `--archive` or `--shared`, on a Mac with Xcode: build the library for every Apple slice and join them into `<name>.xcframework`; see [XCFrameworks](/docs/tools/cross-builds#xcframeworks) |
 | `--xcode` | Build an Xcode app's library, header and `Generated.xcconfig` into `ios/Vex`, from a Run Script build phase; see [The Xcode build phase](/docs/tools/cross-builds#the-xcode-build-phase) |
+| `--gradle` | Build an Android app's `lib<name>.so` for each ABI into the `jniLibs` folder `-o` names, from a Gradle task; see [The Gradle task](/docs/tools/cross-builds#the-gradle-task) |
+| `--emit-api file` | Write the package's `pub` API as JSON to `file`, or to standard output for `-`, building nothing unless a library or app flag is given too; see [API description](/docs/tools/doc#api-description) |
 | `--traces` | List the calls that led to a runtime error; on with `--debug` |
 | `--target os-arch` | The system to build for: `linux-x64`, `linux-arm64`, `linux-armv7`, `macos-arm64`, `macos-x64`, `windows-x64`, `ios-arm64`, `ios-sim-arm64`, `ios-sim-x64`, `android-arm64`, `android-armv7`, `android-x64`, or the experimental boards `rp2040` and `mps2-an385` (default: this one). See [Cross builds](/docs/tools/cross-builds) and [Microcontrollers](/docs/tools/microcontrollers) |
 | `--min-os version` | The oldest iOS or macOS version the code runs on, such as `17.0` (default: `18.0` for iOS, clang's for macOS), or the Android API level, such as `24` (default: the app's `android-min`, else `26`) |
@@ -288,11 +303,13 @@ Builds are optimized with `-O3` unless `--debug` or `--opt` says otherwise. A pl
 ```sh
 vex build --archive app.vx                          # libapp.a and app.h
 vex build --target ios-arm64 --archive app.vx       # for iPhones; ios-sim-arm64 for the simulator
+vex build --archive --xcframework app.vx            # app.xcframework for iPhones, the simulator and the Mac
 vex build --target android-arm64 --shared app.vx    # libapp.so for System.loadLibrary
 ```
 
 ```c
 void vex_start(void);                          // once: runs main on this thread and returns
+bool vex_is_running(void);                     // whether the program runs, from any thread
 int64_t vex_poll(void);                        // from the run loop: runs what is ready
 int64_t vex_poll_until(int64_t deadline_ns);   // the same, stopping between tasks at a frame's deadline
 int64_t vex_now_ns(void);                      // the clock deadlines use
@@ -301,6 +318,8 @@ int vex_collect_idle(int64_t deadline_ns);     // collect garbage between frames
 void vex_stop(void);                           // end the program, to unload it or start it again
 ```
 
+- A host that never calls `vex_start` can leave it to the library: the first call of an `export fn` starts the program on its thread, runs `main`, then makes the call.
+- A process runs one Vex runtime. A second Vex library that starts while another runs stops with an error naming both files; build the Vex code an app uses into one library.
 - The header also declares the program's [`export fn`](/docs/projects/c-interop) functions. For a static library, `vex build` prints the libraries and frameworks the host links with it, such as `-lm`.
 - A shared library exports only the runtime's entry points, the program's `export fn`s and the symbols the `exports` keys of `[c]` sections name, so two libraries in one app don't clash. Static libraries build for any `--target` with an operating system except Windows, whose MinGW linker can't link them; build a DLL with `--shared` there.
 - `--reloadable` builds a library for hot reload on macOS and iOS: `lib<name>.dylib`, holding the program, the runtime and the C of the project and its packages, and `lib<name>-host.a`, holding only the C files `[c]` sections list under `host`, which stay in the app across reloads. The app links the host library with `-force_load` and loads the dylib with `dlopen`.
@@ -613,7 +632,7 @@ With `-`, the source is read from standard input and the result printed. A file 
 ## vex doc
 
 ```text
-vex doc [file, folder or vex:module] [name] [-o dir] [--text]
+vex doc [file, folder or vex:module] [name] [-o dir] [--text | --json]
 ```
 
 Writes or prints the API documentation of a program, a project or a standard module, from its [`///` doc comments](/docs/tools/doc).
@@ -622,6 +641,7 @@ Writes or prints the API documentation of a program, a project or a standard mod
 |---|---|
 | `-o dir` | Where to write the HTML pages (default: `doc`) |
 | `--text` | Print an overview to the terminal instead of writing HTML |
+| `--json` | Print the `pub` API as JSON, as `vex build --emit-api -` does; see [API description](/docs/tools/doc#api-description) |
 
 ```sh
 vex doc                      # HTML pages in doc/, one per module, and an index
@@ -765,10 +785,10 @@ vex version
 ```
 
 ```text title="Output"
-vex 0.1.0-dev.1701+3ace1d3
+vex 0.3.0
 ```
 
-A release prints its version, such as `vex 1.2.0`. A dev build prints the release it leads to, the number of commits it was built from after `-dev.`, and the commit after `+`; the number lets a package's `vex = ">=0.1.0-dev.1701"` constraint name the first build with a feature it needs. A build made without the number, such as one from `go build`, prints `0.1.0-dev+<commit>`. Programs read the same text as the constant [`runtime.version`](/docs/stdlib/runtime).
+A release prints its version, such as `vex 0.3.0`, followed by a line for each installed [extension](#extension-commands), such as `ui 0.3.0`. A dev build prints the release it leads to, the number of commits it was built from after `-dev.`, and the commit after `+`; the number lets a package's `vex = ">=0.1.0-dev.1701"` constraint name the first build with a feature it needs. A build made without the number, such as one from `go build`, prints `0.1.0-dev+<commit>`. Programs read the same text as the constant [`runtime.version`](/docs/stdlib/runtime).
 
 ## vex help
 
@@ -780,7 +800,7 @@ Vex is a compiled language for native apps.
 Usage: vex <command> [arguments]
 
 Commands:
-  new [--lib] <name>     Create a project
+  new [--lib | --template name] <name> Create a project
   run [flags] [file or folder] [-- args] Compile and run a program
   build [file or folder] [-o out] [flags] Build a native executable or library
   deploy [file or folder] [user@host[:dir]] [flags] [-- args] Run a program on a board over SSH
@@ -803,7 +823,10 @@ Commands:
   version                Print the Vex version
   help [command]         Show help
 
-Run 'vex help <command>' for details.
+Run 'vex help <command>' for details. Extensions in the SDK's extensions
+folder add commands, vex new templates and doctor checks, and run vex run,
+build, test and clean in projects with [app] in package.toml; any other
+command runs a program named vex-<command> on the PATH.
 ```
 
 `vex help <command>` prints the usage line of one command and what it does, followed, where the command has them, by its flags, the environment variables it reads and details of how it works:
@@ -811,18 +834,60 @@ Run 'vex help <command>' for details.
 ```text title="vex help build"
 Usage: vex build [file or folder] [-o out] [flags]
 
-Build a native executable.
+Build a native executable or library.
 
 Flags:
-  -o out            where to write the program (default: its name)
+  -o out            where to write the program (default: its name); missing
+                    folders are created, and a name ending in / is a folder
+  --archive         build a static library, lib<name>.a, and its C header
+                    <name>.h, for a host app such as an iOS or Android one
+  --shared          build a shared library, lib<name>.dylib, lib<name>.so or
+                    <name>.dll, and its C header; it exports the runtime's
+                    entry points, export fns and [c] exports
+  --reloadable      for macOS and iOS: a shared library, lib<name>.dylib, that
+                    a running app replaces to reload the code, a static
+                    library of the [c] host sources, lib<name>-host.a, that
+                    the app links with -force_load, and the C header
+  --xcframework     with --archive or --shared, on a Mac with Xcode: build the
+                    library for ios-arm64, ios-sim-arm64 and ios-sim-x64,
+                    macos-arm64 and macos-x64, or the comma-separated
+                    --target list, and join them into <name>.xcframework
+                    with the header and a module map; --min-os 17.0 sets
+                    the iOS slices' deployment target, and
+                    --min-os ios=17.0,macos=14.0 the Mac's too (default:
+                    18.0 for iOS, 13.0 for macOS)
+  --emit-api file   write the package's pub API as JSON to file, or to standard
+                    output for -, and build nothing unless -o, --archive,
+                    --shared, --reloadable, --xcframework, --xcode or
+                    --gradle is given too; vex doc --json prints the same
   --traces          list the calls that led to a runtime error; on with --debug
   --target os-arch  the system to build for: linux-x64, linux-arm64,
-                    linux-armv7, macos-arm64, macos-x64, windows-x64, or
-                    the boards rp2040 and mps2-an385 (default: this one)
+                    linux-armv7, macos-arm64, macos-x64, windows-x64,
+                    ios-arm64, ios-sim-arm64, ios-sim-x64, android-arm64,
+                    android-armv7, android-x64, or the boards rp2040 and
+                    mps2-an385 (default: this one)
+  --min-os version  the oldest iOS or macOS version the code runs on, such
+                    as 17.0 (default: 18.0 for iOS, clang's for macOS), or
+                    the Android API level, such as 24 (default: 26)
   --sysroot dir     the C library of a Linux target (see below)
   --heap size       the heap of a board, such as 128k (default 64k)
+  --xcode           build an Xcode app's library, header and Generated.xcconfig
+                    into ios/Vex, in a Run Script build phase (see below);
+                    VEX_RELOADABLE=YES or --reloadable builds a reloadable
+                    library and its host library instead. VEX_LINK picks how
+                    the app links the code: static (-l<name>, the default),
+                    phase (the project's Frameworks phase links lib<name>.a,
+                    so Xcode relinks when it changes) or framework (an iOS
+                    App.framework, which a later phase running
+                    vex build --xcode-embed copies into the app and signs,
+                    so a .vx change relinks nothing)
+  --gradle          build an Android app's lib<name>.so for each ABI into the
+                    jniLibs folder -o names, in a Gradle task (see below)
   --debug           compile without optimizations and with debug information
                     (-O0 -g) instead of -O3
+  --opt level       the C optimization level, 0 to 3, in place of -O3 or
+                    --debug's -O0; --debug still decides os.isDebug, stack
+                    traces and debug information, e.g. --debug --opt 2
   --sanitize=list   build in sanitizers that stop the program at memory and
                     other errors: address, undefined and thread, e.g.
                     --sanitize=address,undefined
@@ -845,12 +910,12 @@ Runtime errors show their source line. Stack traces, on for vex run and vex
 test, cost time in programs made of many small calls, so a build leaves them
 out unless --traces or --debug is given.
 
-Cross builds: os.target, os.arch and the [c.<target>] sections of
-package.toml follow --target.
+os.isDebug is true with --debug, as in vex run and vex test, and false
+otherwise, so code in if os.isDebug { ... } is left out of the program.
 ...
 ```
 
-The rest of `vex help build` lists what each kind of target needs; see [Cross builds](/docs/tools/cross-builds).
+The rest of `vex help build` covers libraries for a host app, the Xcode and Gradle builds and what each kind of target needs; see [Cross builds](/docs/tools/cross-builds).
 
 ```text title="vex help test"
 Usage: vex test [file or folder | dir/...] [flags]
@@ -894,18 +959,154 @@ An unknown command name prints `vex help: unknown command "name"` and exits with
 
 ## Extension commands
 
-<Callout type="warn" title="Planned">
-Extension commands (V-515 on the [roadmap](/roadmap)) are designed but not built yet. Today `vex` runs only the built-in commands above: there is no `vex new --app` or app template yet, and `vex run`, `vex build` and `vex test` don't hand app projects to a framework.
-</Callout>
+Every command is a `vex` command. A framework built on Vex, such as the native UI framework, adds its commands to `vex` instead of shipping a tool of its own, so listing devices, running an app on a simulator or checking for Xcode are all typed as `vex` commands. The plain Vex SDK has no extensions; the Vex UI SDK is the same SDK with the `ui` extension inside.
 
-Every command will be a `vex` command. A framework built on Vex, such as the native UI framework, adds its commands to `vex` instead of shipping a tool of its own, so running an app on a simulator, listing devices or checking for Xcode are all typed as `vex` commands:
+### How a command is found
 
-- A framework is installed into the SDK as an extension folder, `<sdk>/extensions/<name>/`, holding an `extension.toml` and its files. The framework's download is the SDK with the extension already inside, so one archive gives both, pinned together.
-- `extension.toml` lists the commands the extension adds, the templates it offers to `vex new` (such as `vex new --template app`), and the checks it adds to `vex doctor`.
-- `vex <cmd>` runs a built-in command when there is one, and built-in commands can't be replaced. Otherwise it looks for `<cmd>` in the installed extensions' manifests, then for an executable named `vex-<cmd>` on `PATH`, as git and cargo do, and runs it with the remaining arguments.
-- The command gets `VEX`, the path of the `vex` that ran it, and `VEX_SDK`, the SDK folder, in its environment, so it calls the same toolchain.
-- `vex help` lists extension commands under their extension's name, and `vex help <cmd>` asks the extension for its help text. Two extensions that add the same command are an error naming both.
+1. A built-in command runs. Built-ins can't be replaced, except in a [claimed project](#claimed-projects).
+2. Otherwise a command of an installed extension runs.
+3. Otherwise a program named `vex-<command>` on the `PATH` runs, as git and cargo do.
+
+The command runs in the current folder with the remaining arguments and the terminal's input and output, and its exit status is `vex`'s. Its environment gets `VEX`, the path of the `vex` that ran it, `VEX_SDK`, the SDK folder, and `VEX_EXTENSION`, the extension's name, or `vex-<command>` for a program on the `PATH`, so it calls the same toolchain:
+
+```sh title="bin/vex-hi"
+#!/bin/sh
+echo "hi from vex-hi: $*"
+echo "VEX_EXTENSION=$VEX_EXTENSION"
+```
+
+```sh
+vex hi there
+```
+
+```text title="Output"
+hi from vex-hi: there
+VEX_EXTENSION=vex-hi
+```
+
+A `vex` started with `VEX_EXTENSION` set never hands a command on, so an extension calls `"$VEX" build ...` to compile without coming back to itself.
+
+### The extension folder
+
+An extension is a folder in the SDK, `<sdk>/extensions/<name>/`, holding `extension.toml` and its files. The framework's download is the SDK with the extension already inside, so one archive gives both, pinned together:
+
+```toml title="extensions/demo/extension.toml"
+[extension]
+name = "demo"                 # the folder's name
+version = "0.1.0"             # the extension's own version
+vex = "0.3.0"                 # the vex it was released with; any other vex won't use it
+description = "A demo framework"
+exec = "bin/vex-demo"         # runs every command, as bin/vex-demo <command> args...
+
+[[command]]                   # vex greet
+name = "greet"
+summary = "Print a greeting"
+
+[project]                     # the projects it claims
+tables = ["demo"]             # package.toml's [demo], or any [demo.<name>]
+commands = ["run"]            # from run, build, test and clean
+
+[[template]]                  # vex new --template tool, or vex new --tool
+name = "tool"
+summary = "A tool with a greeting"
+path = "templates/tool"
+flag = "tool"
+
+[[template.param]]            # set with --greeting <value>, written {{greeting}}
+name = "greeting"
+default = "Hello"
+help = "the greeting it prints"
+
+[[doctor]]                    # a check vex doctor runs
+id = "board"
+title = "A connected board"
+
+[packages]
+demo = "package"              # package:demo is extensions/demo/package
+```
+
+`vex version` and `vex help` list it:
+
+```text title="vex version"
+vex 0.3.0
+demo 0.1.0
+```
+
+```text title="vex help (the end)"
+demo 0.1.0: A demo framework
+  greet                  Print a greeting
+  run                    in projects with [demo] in package.toml
+  new --tool             A tool with a greeting
+```
+
+- `vex help <command>` runs `<exec> help <command>` for an extension's command.
+- A manifest with a problem, and two extensions that add the same command, template, template flag or package, or claim the same table, are errors naming the file or both extensions. They stop every extension from being used until fixed, while the built-in commands keep working.
+- An extension whose `vex` isn't this version stays listed, but every use of it fails with a message naming both versions.
 - Anything a framework needs beyond the SDK, such as Xcode or Android Studio, stays yours to install; its `vex doctor` checks say what is missing.
+
+### Claimed projects
+
+A project whose `package.toml` has a table an extension lists in `[project]`, such as `[app]` for the UI framework, is claimed by it: `vex run`, `vex build`, `vex test` and `vex clean`, as far as `commands` lists them, go to the extension with the whole command line. Other built-ins, such as `check`, `fmt` and `doc`, never do, and neither do the builds the Xcode and Gradle build phases run (`--xcode`, `--gradle`, `--archive`, `--shared` and the like). A project with `[app]` and no extension that claims it stops rather than being built as a program:
+
+```text
+vex: /work/notes/package.toml has [app], which makes the project an app of the app framework, but no extension
+installed in /Users/ann/sdk/vex-sdk/extensions claims it, so vex run can't build it.
+Install the Vex UI SDK, which is vex with the ui extension inside, and run its vex run.
+```
+
+Folders such as `ios/` and `android/` mark nothing: a project without a claimed table uses the built-ins.
+
+### Templates
+
+`vex new --template <name> <dir>`, or the template's own flag, copies its folder into the new project. Files ending in `.tmpl` lose the suffix, and in file names and text `{{name}}` becomes the package name, `{{Name}}` the same in title case with spaces (`my_tool` becomes `My Tool`), and `{{<param>}}` each parameter, from `--<param> <value>` or else its default:
+
+```vex title="templates/tool/main.vx.tmpl"
+fn main() {
+    println("{{greeting}} from {{Name}}")
+}
+```
+
+```sh
+vex new --tool my_tool --greeting Hi
+```
+
+```text title="Output"
+Created my_tool in my_tool from the template 'tool' of demo
+
+  cd my_tool
+  vex run
+```
+
+```vex title="my_tool/main.vx"
+fn main() {
+    println("Hi from My Tool")
+}
+```
+
+The project is made a git repository as for any `vex new`, and a template without a `.gitignore` of its own gets a program's. A parameter without a default must be given, and a value can't hold `/`, `..`, quotes or other characters that don't belong in file names and source files.
+
+### Doctor checks and packages
+
+`vex doctor` asks each extension with `[[doctor]]` checks for their results and shows them as `<extension>: <title>`; an `error` result makes it exit with status 1, as a missing C compiler does, while warnings don't:
+
+```text
+[!] demo: A connected board
+    ! no board connected
+      plug in a board
+```
+
+A package an extension provides in `[packages]` is used with an `sdk` dependency. `version`, optional, is the oldest release of the extension the project accepts:
+
+```toml title="package.toml"
+[dependencies]
+demo = { sdk = "demo", version = "0.1" }
+```
+
+Like the standard library, the package comes with the SDK and is read from the extension's folder, with no download. An older extension than `version` asks for stops the build:
+
+```text
+vex: package.toml needs demo 0.2 or newer, but the installed extension demo is 0.1.0; install a newer release of it
+```
 
 ## Build modes
 
