@@ -4,7 +4,7 @@ import { ArrowLink, Section } from './section';
 const pillars = [
   {
     title: 'Small and fast',
-    body: 'A hello world builds to about 50 KB and starts in under 2 ms, close to C. There is no virtual machine to start and no runtime to install: the binary is the whole program.',
+    body: 'A hello world builds to about 90 KB on macOS (Apple silicon), close to C in speed. There is no virtual machine to start and no runtime to install: the binary is the whole program.',
     link: { label: 'See the benchmarks', href: '/benchmarks' },
   },
   {

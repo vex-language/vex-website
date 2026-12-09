@@ -57,7 +57,7 @@ error: no package 'charts' in package.toml
 vex get https://github.com/ann/charts           # the newest tag
 vex get https://github.com/ann/charts@0.3.1     # that version
 vex get https://github.com/ann/charts@0.3       # the newest 0.3.x
-vex get --path camera https://github.com/vex-lang/packages   # a folder of a repository, tagged camera/v0.2.0
+vex get --path camera https://github.com/ann/packages   # a folder of a repository, tagged camera/v0.2.0
 vex get                                         # download what package.toml lists and lock it again
 ```
 
@@ -73,7 +73,7 @@ name = "report"
 
 [dependencies]
 charts = { git = "https://github.com/ann/charts", version = "0.3.1" }
-camera = { git = "https://github.com/vex-lang/packages", path = "camera", version = "0.2" }
+camera = { git = "https://github.com/ann/packages", path = "camera", version = "0.2" }
 ```
 
 - The key is the name used after `package:`. It is the name the package gives itself in its own `package.toml`; change it to use two packages with the same name.
