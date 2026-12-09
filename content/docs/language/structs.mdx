@@ -1310,8 +1310,10 @@ error: field 'shape' is Shape, which has no ==, so Slot can't be Equatable
  --> eqerr.vx:7:12
   |
 7 |     shape: Shape
-  |            ^^^^^ write your own operator ==, comparing it with ===
+  |            ^^^^^ make Shape extend Identity, so its values compare by identity
 ```
+
+An interface that extends `Identity` gives its values `==` by identity (see [Comparing by identity](#comparing-by-identity)); otherwise write your own `operator ==`.
 
 - A derived `==` first checks whether both sides are the same object, and if so is `true` without comparing a field. This is guaranteed, as it is for lists, maps and sets, so comparing an unchanged value with itself costs the same however large it is. A struct that writes its own `operator ==` decides for itself.
 - A field holding a function, or an optional one, compares by identity (`===`) in the derived `==`, so a struct with an action works. A closure made anew each time makes the struct unequal to the old one, which errs on the side of "changed". Such a struct can't be `Hashable`.
