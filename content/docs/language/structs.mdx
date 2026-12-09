@@ -1353,6 +1353,84 @@ true false
 - A generic struct lists the constraint on its parameter: `struct Box<T: Equatable>: Equatable`.
 - A struct can contain itself, such as `next: Node?`; the comparison follows the fields.
 
+### Comparing by identity
+
+Listing `Identity` makes a struct's `==` and hash those of `===`: two values are equal when they are the same object, whatever their fields hold. It suits objects shared by reference, such as a piece of state, a store or a controller, so that a struct holding them can derive its own `==` and compare them cheaply:
+
+```vex title="identity_eq.vx"
+struct State<T>: Identity {
+    value: T
+}
+
+struct Counter: Equatable {
+    title: string
+    count: State<int>
+}
+
+fn main() {
+    let s = State(value: 0)
+    println(s == State(value: 0), s == s)
+    println(Counter(title: "a", count: s) == Counter(title: "a", count: s))
+    var names = [s: "count"]
+    names[State(value: 0)] = "other"
+    println(names[s] ?? "?", names.len)
+}
+```
+
+```text title="Output"
+false true
+true
+count 2
+```
+
+- `T` needs no constraint, since the fields aren't compared. `Identity` gives `Equatable` and `Hashable`, so the struct works as a map key, in a `Set`, in `AnyHashable`, with `contains` and wherever `<T: Equatable>` or `<T: Hashable>` is asked for. `<T: Identity>` asks for it.
+- An interface can extend `Identity`, so every struct that implements it compares by identity, and values of the interface can be compared with `==`. See [Interfaces](/docs/language/interfaces#equatable-and-hashable-as-super-interfaces).
+- A copy is a new object: a value from `copy`, decoded from JSON, restored from a reload snapshot or sent to another isolate is not `==` to the original. `freeze(x)` leaves such a struct alone.
+- An interface of your own named `Identity` hides the built-in one in its module.
+
+A struct that compares by identity can't write its own `operator ==` or `fn hash()`, which would contradict it:
+
+```vex title="identity_op.vx"
+struct Node: Identity {
+    id: int
+
+    operator ==(other: Node) -> bool => id == other.id
+}
+
+fn main() {
+    println(Node(id: 1) == Node(id: 1))
+}
+```
+
+```text title="Output"
+error: Node compares by identity, since it lists Identity, so it can't define operator ==
+ --> identity_op.vx:4:14
+  |
+4 |     operator ==(other: Node) -> bool => id == other.id
+  |              ^^ remove this operator ==, or stop listing Identity
+```
+
+Enums, extension types and value structs have no identity, so they can't list it:
+
+```vex title="identity_enum.vx"
+enum Light: Identity {
+    on
+    off
+}
+
+fn main() {
+    println(Light.on == Light.off)
+}
+```
+
+```text title="Output"
+error: enum Light can't be Identity: an enum is a value, compared by its case and the values it carries
+ --> identity_enum.vx:1:13
+  |
+1 | enum Light: Identity {
+  |             ^^^^^^^^ list Equatable to compare the cases and their values
+```
+
 ### Writing your own == and hash
 
 To decide what equal means, define `operator ==`. A struct with its own `==` is `Equatable` without listing it. To also list `Hashable`, write `fn hash() -> int` so that equal values hash the same. The built-in `hash(a, b, ...)` combines the hashes of its arguments:
@@ -1561,6 +1639,67 @@ Order(items: [Item(name: "pen", price: 2.0), Item(name: "ink", price: 6.0)], tax
 - A copy sent to another isolate starts without the kept value and works it out on its first read.
 - A struct with a lazy field is always kept on the heap, even when it is small and all `let`, since the kept value is written into the object.
 - It can meet an interface's getter, and can be `pub` or `internal`. Extensions, extension types, enums and extern structs have nowhere to keep it and can't declare one.
+
+## Debug-only fields
+
+`@debugOnly` before a field keeps it only in debug builds, where [`os.isDebug`](/docs/stdlib/os) is `true`, as in `vex run`, `vex test` and `vex build --debug`. A release build doesn't store it, so it costs nothing there. Frameworks use it to record where a value was made and report that in debug-build errors:
+
+```vex title="debug_field.vx"
+import "vex:os"
+
+struct Cell {
+    held: int
+    frozen: bool = false
+    @debugOnly origin: SourceLocation = #callerLocation
+
+    fn set(value: int) {
+        if os.isDebug && frozen {
+            println("cell made at line {origin.line} changed while frozen")
+        }
+        held = value
+    }
+}
+
+fn main() {
+    let c = Cell(held: 0, frozen: true)
+    c.set(1)
+    println(c.held, c)
+}
+```
+
+```text title="Output"
+cell made at line 17 changed while frozen
+1 Cell(held: 1, frozen: true)
+```
+
+A release build of the same program, from `vex build`, prints only the last line.
+
+- Code reads and writes the field only where it runs in debug builds alone: inside `if os.isDebug { ... }` or `if os.isDebug && more { ... }`, after `guard os.isDebug else { ... }` in the same block, in a [`@debugOnly` test](/docs/tools/testing), and in the defaults of other debug-only fields. The condition must start with `os.isDebug`: `if x && os.isDebug` and `if !os.isDebug { return }` don't count. Elsewhere it is an error:
+
+```vex title="debug_use.vx"
+struct Cell {
+    held: int
+    @debugOnly origin: SourceLocation = #callerLocation
+}
+
+fn main() {
+    let c = Cell(held: 0)
+    println(c.origin.line)
+}
+```
+
+```text title="Output"
+error: 'origin' is a debug-only field of Cell, so it can only be used where os.isDebug is true
+ --> debug_use.vx:8:15
+  |
+8 |     println(c.origin.line)
+  |               ^^^^^^ wrap the use in if os.isDebug { ... }, or put guard os.isDebug else { return } before it
+```
+
+- The field needs a type and a default, and each value starts with the default; `= #callerLocation` gives the line that made the value. It isn't a parameter of the constructor, where naming it is an error, `'label' is a debug-only field of Counter, so it isn't a parameter of the initializer`, nor of `copy`. It can't be `pub(init)` or have a `didSet` block.
+- So that both builds mean the same, it is left out of everything else a struct's fields take part in: printing, as above, derived `==` and hashing, JSON, `fields()` and `fieldNames()`, struct patterns and reload snapshots. It doesn't stand in for an interface's property.
+- A [value struct](#value-structs) stays one: debug-only fields don't count toward its rules or size, so the release layout is unchanged. In a debug build such a field must be `let`.
+- An extern struct's fields can't be debug-only, since C shares its layout. `@debugOnly` goes only before tests and struct fields; before a method or a top-level declaration it is an error, `@debugOnly can't be used here`.
 
 ## Observing changes with didSet
 

@@ -488,7 +488,7 @@ Color.primary
 - Each use from another module is a warning at the use, in `vex build`, `vex run`, `vex check` and the editor. Uses inside the declaring module don't warn, as in Dart, so a library can keep calling its own deprecated code. A type that implements a deprecated interface requirement doesn't warn; calls through the interface do.
 - [`vex doc`](/docs/tools/doc) shows the message above the declaration's doc comment, as `Deprecated: use render() instead`.
 
-The other attributes are [`@expectFatal`](/docs/tools/testing) and [`@debugOnly`](/docs/tools/testing), which go before a test, [`@nonExhaustive`](/docs/language/enums), for enums that may gain cases, [`@valueStruct`](/docs/language/structs), which checks that a struct is stored inline, and [`@threadStack`](/docs/projects/c-interop#thread-stack-calls), which goes before an extern function.
+The other attributes are [`@expectFatal`](/docs/tools/testing), which goes before a test, [`@debugOnly`](/docs/tools/testing), which goes before a test or a [struct field](/docs/language/structs#debug-only-fields), [`@nonExhaustive`](/docs/language/enums), for enums that may gain cases, [`@valueStruct`](/docs/language/structs), which checks that a struct is stored inline, and [`@threadStack`](/docs/projects/c-interop#thread-stack-calls), which goes before an extern function.
 
 ## Name clashes
 

@@ -113,6 +113,7 @@ An attribute goes on the line before a declaration:
 | `@nonExhaustive` | An enum that may gain cases: matches in other packages need `_` | [Enums](/docs/language/enums#non-exhaustive-enums) |
 | `@valueStruct` | Checks that a struct is stored inline and passed by value | [Structs](/docs/language/structs) |
 | `@expectFatal("text")`, `@debugOnly` | Before a test: it must stop with a fatal error; it runs only in debug builds | [Testing](/docs/tools/testing) |
+| `@debugOnly` | Before a struct field: kept only in debug builds, and usable only where `os.isDebug` is true | [Structs](/docs/language/structs#debug-only-fields) |
 | `@threadStack` | Before an `extern fn`: calls from a task run on the thread's own stack | [C interop](/docs/projects/c-interop) |
 
 ## Pages
