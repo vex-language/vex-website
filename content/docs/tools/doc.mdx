@@ -131,6 +131,81 @@ struct Circle
 
 `Circle.area` names a member, and `models.User` a declaration of another module. With no target, the project in the current folder is used, so `vex doc Circle` works inside it. A name that matches nothing exits with status 1: `vex doc: no public declaration called 'Nope' in .`
 
+## API description
+
+`vex build --emit-api api.json` writes the package's `pub` API as JSON, for tools that generate code from it, such as Swift and Kotlin wrappers for a library a host app embeds. It is built from what `vex doc` documents, so the two can't disagree, and `vex doc --json` prints the same:
+
+```sh
+vex build --emit-api api.json              # the API alone; nothing is built
+vex build --emit-api api.json --archive    # the API and the library
+vex build --emit-api -                     # to standard output
+vex doc --json                             # the same, beside the other forms of the docs
+```
+
+For this package:
+
+```vex title="shapes.vx"
+/// A circle of radius [r].
+pub struct Circle {
+    pub r: float
+
+    /// Returns the area.
+    pub fn area() -> float => 3.14159 * r * r
+}
+
+/// Returns a circle of radius [r], or 1.
+pub fn circle(r: float = 1.0) -> Circle => Circle(r: r)
+```
+
+the entry of `circle` is:
+
+```json title="api.json (part)"
+{
+  "kind": "function",
+  "name": "circle",
+  "id": "circle",
+  "visibility": "pub",
+  "signature": "fn circle(r: float = 1.0) -> Circle",
+  "location": {
+    "file": "shapes.vx",
+    "line": 10,
+    "column": 5
+  },
+  "doc": "Returns a circle of radius [r], or 1.",
+  "links": [
+    {
+      "ref": "r",
+      "kind": "parameter"
+    }
+  ],
+  "params": [
+    {
+      "name": "r",
+      "type": {
+        "kind": "builtin",
+        "name": "float"
+      },
+      "default": "1.0"
+    }
+  ],
+  "result": {
+    "kind": "named",
+    "module": "",
+    "name": "Circle"
+  }
+}
+```
+
+- The output starts with `"version": 1`, which changes only when an older reader could misread it; new fields can appear without it. It is indented, sorted and the same on every run and every computer, with file paths relative to the project, so it can be committed and diffed.
+- Modules come root first, then by path, and declarations are sorted by `id`, the fragment of their `vex doc` page. Fields and enum cases keep the order they are declared in, since that is the order of the memberwise constructor and of the JSON keys.
+- Types are trees, not text: `builtin`, `named` with the `module` that declares it (`""` for the root module), `typeParam`, `optional`, `list`, `array`, `map`, `record`, `function`, and `opaque` for a type none of these fit. Type parameters list their constraints and [default](/docs/language/generics#default-type-arguments). The `signature` of each declaration is there for display.
+- Fields say who can read them (`visibility`), who can change them (`setter`) and whether code outside the package passes them to the constructor (`initParam`). A struct that derives `Codable` lists all its fields, since each is a key of its JSON.
+- `internal` and private declarations are left out, and so are modules under `lib/src`; a re-exported declaration is listed in the module that exports it, with `reexportedFrom`. An `export fn` is listed with `"export": true` and its C name.
+- `[links]` in doc comments are listed in `links` with what each names.
+- Unlike `vex doc`, it stops at a type error rather than describe a program whose types aren't known.
+
+The format is described by [api.schema.json](https://github.com/vex-language/vex-lang/blob/main/docs/design/api.schema.json) in the language repository.
+
 ## The standard library
 
 Every standard module is documented with the same comments, so the terminal is a quick reference:
