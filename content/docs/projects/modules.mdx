@@ -118,6 +118,32 @@ pub struct Cart {
 
 `cart.vx` uses `Item` with no import and no prefix: it is in the same folder.
 
+```vex title="models/shapes.vx"
+pub interface Shape {
+    fn area() -> int
+}
+
+pub struct Square: Shape {
+    pub side: int
+
+    fn area() -> int => side * side
+}
+
+pub struct Rect: Shape {
+    pub w: int
+    pub h: int
+
+    fn area() -> int => w * h
+}
+
+pub struct Pair<A, B> {
+    pub first: A
+    pub second: B
+
+    pub fn describe() -> string => "{first}: {second}"
+}
+```
+
 ```vex title="format/receipt.vx"
 import "vex:strings"
 import "../models"

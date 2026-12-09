@@ -4,6 +4,7 @@ import type { ThemedTokenWithVariants } from 'shiki/core';
 import { Check, ChevronDown, Link2, LoaderCircle, Play, RotateCcw, Square } from 'lucide-react';
 import { InlineCode } from '@/components/pages/page-header';
 import { Button } from '@/components/ui/button';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 import {
   decodeSource,
@@ -128,10 +129,14 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
           show();
         },
       );
+      track('playground_run', { ok: code === 0 });
       show({ live: false, note: code ? `Exited with status ${code}` : null });
     } catch (err) {
       if (run.abort.signal.aborted) show({ live: false, note: 'Stopped.' });
-      else show({ live: false, error: true, events: [...events, { err: (err instanceof Error ? err.message : String(err)) + '\n' }] });
+      else {
+        track('playground_run', { ok: false });
+        show({ live: false, error: true, events: [...events, { err: (err instanceof Error ? err.message : String(err)) + '\n' }] });
+      }
     } finally {
       if (live.current === run) live.current = null;
       setRunning(false);
@@ -150,10 +155,12 @@ export function Playground({ examples }: { examples: PlaygroundExample[] }) {
     const r = v.check(source);
     setCheck(r);
     if (!r.ok) {
+      track('playground_run', { ok: false });
       setTerminal({ kind: 'session', events: [{ out: r.messages }], error: true, note: null });
     } else if (runUrl) {
       await runOnService();
     } else if (example && source === example.code) {
+      track('playground_run', { ok: true });
       setTerminal({ kind: 'session', events: example.session, error: false, note: 'Recorded when this example was verified.' });
     } else {
       setTerminal({

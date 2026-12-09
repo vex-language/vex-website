@@ -20,6 +20,8 @@ const docs = defineDocs({
         themes: { light: vexTheme as never, dark: vexTheme as never },
         langs: [vexGrammar as never, 'sh', 'bash', 'toml', 'c', 'go'],
         icon: { extend: { vex: vexIcon } },
+        // Lets analytics name the language of a copied block.
+        addLanguageClass: true,
       },
     }),
   },

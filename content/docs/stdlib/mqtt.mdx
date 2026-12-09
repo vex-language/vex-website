@@ -141,6 +141,7 @@ false
 ## Connection status
 
 ```vex
+@nonExhaustive
 pub enum Status {
     connected
     reconnecting(attempt: int, error: MqttError)
@@ -148,7 +149,7 @@ pub enum Status {
 }
 ```
 
-`client.status` gives the changes of the connection, for a status light or a log. It ends at `disconnect()`. Changes before the first read of `status` aren't kept, so start reading it before `connect()`:
+`client.status` gives the changes of the connection, for a status light or a log. `Status` is `@nonExhaustive`, so a `match` on it ends with a `_` arm. It ends at `disconnect()`. Changes before the first read of `status` aren't kept, so start reading it before `connect()`:
 
 ```vex title="status.vx"
 import "vex:mqtt"
@@ -159,6 +160,7 @@ async fn watch(client: mqtt.Client) {
             connected => println("online")
             reconnecting(attempt, error) => println("retry {attempt}: {error}")
             disconnected => println("offline")
+            _ => {}
         }
     }
 }

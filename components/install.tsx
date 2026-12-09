@@ -3,6 +3,7 @@ import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { CopyCommand } from '@/components/downloads';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 import { detectPlatform, pickReleases, releasesApi } from '@/lib/releases';
 
@@ -65,7 +66,10 @@ export function InstallCommand() {
               role="tab"
               type="button"
               aria-selected={system === s.id}
-              onClick={() => setPicked(s.id)}
+              onClick={() => {
+                setPicked(s.id);
+                track('install_os_selected', { os: s.id });
+              }}
               className={cn(
                 'rounded-lg px-4 py-1.5 text-sm transition-colors',
                 system === s.id ? 'bg-fd-background font-semibold text-fd-foreground shadow-sm' : 'font-medium text-fd-muted-foreground hover:text-fd-foreground',
@@ -77,7 +81,7 @@ export function InstallCommand() {
         </div>
         {detected && <p className="text-[13px] text-fd-muted-foreground">Chosen for your system</p>}
       </div>
-      <CopyCommand command={current.command} size="lg" />
+      <CopyCommand command={current.command} os={current.id} size="lg" />
       <div className="mt-3 grid gap-2 text-sm leading-relaxed text-fd-muted-foreground">
         {current.notes.map((note, i) => (
           <p key={i}>{note}</p>
