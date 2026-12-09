@@ -2,6 +2,8 @@
 import { Apple, Check, Copy, Download, Info, Monitor, Terminal } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { track } from '@/lib/analytics';
 import { cn } from '@/lib/cn';
 import {
   type Channel,
@@ -34,8 +36,9 @@ const managers = [
 ];
 
 /// A one-line shell command with a button that copies it.
-export function CopyCommand({ command, size = 'md' }: { command: string; size?: 'md' | 'lg' }) {
+export function CopyCommand({ command, os, size = 'md' }: { command: string; os: string; size?: 'md' | 'lg' }) {
   const [copied, setCopied] = useState(false);
+  const page = usePathname();
   return (
     <div
       className={cn(
@@ -52,6 +55,7 @@ export function CopyCommand({ command, size = 'md' }: { command: string; size?: 
         aria-label={`Copy ${command}`}
         onClick={() => {
           navigator.clipboard?.writeText(command).then(() => {
+            track('install_command_copied', { os, page });
             setCopied(true);
             setTimeout(() => setCopied(false), 1500);
           });
@@ -233,7 +237,7 @@ export function Downloads() {
                   )}
                 </p>
                 <div className="min-w-0">
-                  <CopyCommand command={m.command} />
+                  <CopyCommand command={m.command} os={m.os.join('+')} />
                   {m.review && (
                     <p className="mt-1.5 text-xs text-fd-muted-foreground">
                       Waiting for{' '}

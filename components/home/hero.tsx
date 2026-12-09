@@ -40,7 +40,7 @@ export async function Hero() {
           </FadeIn>
           <FadeIn delay={0.24} className="mt-8 flex flex-wrap gap-3">
             <Button asChild size="lg">
-              <Link href="/docs/install">
+              <Link href="/docs/install" data-get-started="hero">
                 Install Vex <ArrowRight />
               </Link>
             </Button>

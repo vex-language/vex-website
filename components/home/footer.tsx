@@ -36,6 +36,9 @@ export function Footer() {
         </div>
         <div className="flex flex-wrap justify-between gap-3 border-t border-fd-border pt-6 text-[13px] text-fd-muted-foreground">
           <span>© 2026 The Vex authors. Licensed under MIT or Apache 2.0.</span>
+          <span>
+            No cookies. Anonymous, cookieless analytics. <Link href="/privacy" className="underline underline-offset-2 hover:text-fd-foreground">Privacy</Link>
+          </span>
           <span>Vex 0.2 · Beta</span>
         </div>
       </div>
