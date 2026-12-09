@@ -831,7 +831,7 @@ error: await is only allowed in async functions
  --> aw.vx:9:13
   |
 9 |     let n = await load()
-  |             ^^^^^^^^^^^^ mark the function async: async fn ...
+  |             ^^^^^^^^^^^^ tests can't be async; wait with run(future) instead
 ```
 
 A test can't be async. Write `let n = run(load())` instead.
