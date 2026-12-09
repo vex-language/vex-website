@@ -246,6 +246,57 @@ error: S gets a default 'f' from both A and B
   |        ^ write its own fn f() -> int to choose
 ```
 
+### Self in defaults
+
+A default's body can use `Self` for the type of the value it is called on, as a method an [extension](/docs/language/extensions#self-in-added-methods) adds can. Each implementing type gets its own copy, where `Self` is that type, and a call on an interface value runs the copy for the value's type:
+
+```vex title="self_default.vx"
+interface Shape: Equatable {
+    fn area() -> float
+
+    fn sameAs(other: Shape) -> bool => if let o = other as? Self { o == self } else { false }
+}
+
+struct Circle: Shape {
+    r: float
+    fn area() -> float => 3.14159 * r * r
+}
+
+struct Square: Shape {
+    side: float
+    fn area() -> float => side * side
+}
+
+fn main() {
+    let shapes: [Shape] = [Circle(r: 1.0), Square(side: 2.0)]
+    println(shapes[0].sameAs(Circle(r: 1.0)), shapes[0].sameAs(Circle(r: 2.0)))
+    println(shapes[1].sameAs(Circle(r: 1.0)), Square(side: 2.0).sameAs(shapes[1]))
+}
+```
+
+```text title="Output"
+true false
+false true
+```
+
+The signature can't use `Self`, since a requirement that does can't have a default; such a default can't be `async`, and a type can still write its own:
+
+```vex title="self_sig.vx"
+interface Shape {
+    fn copied() -> Self => self
+}
+
+fn main() {}
+```
+
+```text title="Output"
+error: a requirement that uses Self can't have a default
+ --> self_sig.vx:2:8
+  |
+2 |     fn copied() -> Self => self
+  |        ^^^^^^ leave out the body: each type writes its own
+```
+
 ## Properties
 
 `get name -> T` in an interface requires a property that can be read. A type meets it with either a getter or a stored field of that type. `set name(value: T)` requires one that can be assigned, met by a setter or a field:
@@ -686,7 +737,38 @@ fn main() {
 2 true
 ```
 
-Values of the interface itself still can't be compared with `==`, since two of them may hold different types. Compare them through `Self` in an [extension](/docs/language/extensions#self-in-added-methods).
+Values of the interface itself still can't be compared with `==`, since two of them may hold different types. Compare them through `Self` in an [extension](/docs/language/extensions#self-in-added-methods) or a [default](#self-in-defaults).
+
+An interface that extends `Identity` is the exception. Every struct that implements it [compares by identity](/docs/language/structs#comparing-by-identity), and values of the interface can be compared with `==`, with each other or with a struct that implements it, and used as map keys:
+
+```vex title="stores.vx"
+interface Store: Identity {
+    fn name() -> string
+}
+
+struct Cart: Store {
+    items: [string] = []
+    fn name() -> string => "cart"
+}
+
+struct Prefs: Store {
+    fn name() -> string => "prefs"
+}
+
+fn main() {
+    let cart = Cart()
+    let stores: [Store] = [cart, Prefs()]
+    println(stores[0] == cart, stores[0] == stores[1])
+    var opened: [Store: int] = [cart: 1]
+    opened[stores[1]] = 2
+    println(opened[cart] ?? 0, opened.len)
+}
+```
+
+```text title="Output"
+true false
+1 2
+```
 
 ## Enums implementing interfaces
 
@@ -958,7 +1040,7 @@ error: Same can only be a constraint, since it has a requirement that uses Self 
 3 errors
 ```
 
-These requirements can't have defaults, and the interface's defaults can't call them. Its other members, such as `label` in `Same` above, work as usual:
+These requirements can't have defaults, and the interface's defaults can't call them, except a default whose body uses [`Self`](#self-in-defaults), which runs as each type's own method and so can call `Self.parse(text)`. Its other members, such as `label` in `Same` above, work as usual:
 
 ```vex title="no_defaults.vx"
 interface Make {
