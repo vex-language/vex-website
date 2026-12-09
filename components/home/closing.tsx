@@ -14,7 +14,7 @@ export function Closing() {
         </div>
         <div className="flex flex-wrap gap-3">
           <Button asChild size="lg">
-            <Link href="/docs/install">
+            <Link href="/docs/install" data-get-started="closing">
               Install Vex <ArrowRight />
             </Link>
           </Button>

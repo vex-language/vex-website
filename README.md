@@ -98,6 +98,23 @@ gcloud run deploy vex-run --source run-service --region <region> \
 
 Give the service no outbound internet: route its egress through a VPC network without Cloud NAT (`--network <vpc> --subnet <subnet> --vpc-egress all-traffic`). Then build the site with `NEXT_PUBLIC_VEX_RUN_URL=<service URL>/run`.
 
+## Analytics
+
+The site uses PostHog (EU Cloud) in cookieless mode: no cookies, no local storage, no consent banner. It counts page views and a few actions, each tagged `site: 'vexlang.org'`:
+
+| Event | Properties |
+|---|---|
+| `$pageview` | |
+| `install_os_selected` | `os` |
+| `install_command_copied` | `os`, `page` |
+| `get_started_clicked` | `from` |
+| `docs_search` | `query`, `results` |
+| `code_copied` | `page`, `lang` |
+| `playground_run` | `ok` |
+| `outbound_click` | `url`, `label` |
+
+Nothing else is collected: no session recordings, autocapture, form contents or Playground source. When the browser sends Do Not Track or Global Privacy Control, the library is not loaded and nothing is sent. The library loads after the page is idle, so it does not delay rendering. Event names and their properties live in `lib/analytics.ts`, with the loader and `track()`. The project must have the "Cookieless server hash mode" setting turned on (Project settings, Web analytics). The public project key is in the code by design. `/privacy` tells visitors what is and is not collected.
+
 ## Layout
 
 | Path | Contents |
