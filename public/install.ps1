@@ -16,6 +16,9 @@
 #   VEX_TEST_BASE_URL
 #                 tests only: folder URL (http allowed) that holds the archive and
 #                 SHA256SUMS, used instead of the GitHub release; needs a version
+#   VEX_TEST_GITHUB_URL
+#                 tests only: server (http allowed) used instead of https://github.com
+#                 to look up the newest release
 
 function Install-Vex {
     # --- Product: the only line that differs between the two sites ---
@@ -25,10 +28,14 @@ function Install-Vex {
     if ($product -eq 'ui') {
         $name = 'Vex UI'; $repo = 'vex-language/vex-ui'; $prefix = 'vex-ui'
         $site = 'https://ui.vexlang.org'; $versionVar = 'VEX_UI_VERSION'
+        $noRelease = "Vex UI has no release yet. It's in preview: see $site/docs/get-started/install#before-the-first-release for how to try it from source."
     } else {
         $name = 'Vex'; $repo = 'vex-language/vex-lang'; $prefix = 'vex-sdk'
         $site = 'https://vexlang.org'; $versionVar = 'VEX_VERSION'
+        $noRelease = ''
     }
+    $github = 'https://github.com'
+    if ($env:VEX_TEST_GITHUB_URL) { $github = $env:VEX_TEST_GITHUB_URL }
 
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
@@ -52,7 +59,7 @@ function Install-Vex {
             # The newest stable release, when there is one.
             try {
                 $latest = Join-Path $tmp 'latest'
-                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases/latest/download/SHA256SUMS" -OutFile $latest -Headers $agent
+                Invoke-WebRequest -UseBasicParsing -Uri "$github/$repo/releases/latest/download/SHA256SUMS" -OutFile $latest -Headers $agent
                 $match = Select-String -Path $latest -Pattern "$prefix-(.+)-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$" | Select-Object -First 1
                 if ($match) { $version = $match.Matches[0].Groups[1].Value }
             } catch {}
@@ -61,11 +68,12 @@ function Install-Vex {
             # The newest release of any kind.
             try {
                 $feed = Join-Path $tmp 'feed'
-                Invoke-WebRequest -UseBasicParsing -Uri "https://github.com/$repo/releases.atom" -OutFile $feed -Headers $agent
+                Invoke-WebRequest -UseBasicParsing -Uri "$github/$repo/releases.atom" -OutFile $feed -Headers $agent
                 $match = Select-String -Path $feed -Pattern '/releases/tag/v([^"]+)"' | Select-Object -First 1
                 if ($match) { $version = $match.Matches[0].Groups[1].Value }
             } catch {}
         }
+        if (-not $version -and $noRelease) { throw $noRelease }
         if (-not $version) {
             throw "vex install: couldn't find the newest release; set `$env:$versionVar, or download from $site/docs/install/downloads"
         }
