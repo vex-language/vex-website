@@ -73,13 +73,22 @@ function Install-Vex {
                 if ($match) { $version = $match.Matches[0].Groups[1].Value }
             } catch {}
         }
-        if (-not $version -and $noRelease) { throw $noRelease }
+        if (-not $version) {
+            # Tell an unreachable GitHub apart from a repository without releases.
+            try {
+                $feed = Join-Path $tmp 'feed'
+                Invoke-WebRequest -UseBasicParsing -Uri "$github/$repo/releases.atom" -OutFile $feed -Headers $agent
+            } catch {
+                throw "vex install: couldn't reach GitHub to find the newest release; check your connection or set `$env:$versionVar"
+            }
+            if ($noRelease -and -not (Select-String -Path $feed -Pattern '/releases/tag/' -Quiet)) { throw $noRelease }
+        }
         if (-not $version) {
             throw "vex install: couldn't find the newest release; set `$env:$versionVar, or download from $site/docs/install/downloads"
         }
 
         $file = "$prefix-$version-windows-x64.zip"
-        $base = "https://github.com/$repo/releases/download/v$version"
+        $base = "$github/$repo/releases/download/v$version"
         if ($env:VEX_TEST_BASE_URL) { $base = $env:VEX_TEST_BASE_URL }
         Write-Host "Downloading $name $version for Windows x64..."
         $zip = Join-Path $tmp $file

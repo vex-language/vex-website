@@ -173,16 +173,21 @@ main() {
         if [ -z "$version" ] && [ "$channel" != stable ]; then
             version=$(newest_any)
         fi
-        if [ -z "$version" ] && [ -n "$no_release" ]; then
-            printf '%s\n' "$no_release" >&2
-            exit 1
+        if [ -z "$version" ]; then
+            # Tell an unreachable GitHub apart from a repository without releases.
+            fetch "$github/$repo/releases.atom" "$tmp/feed" 2>/dev/null ||
+                fail "couldn't reach GitHub to find the newest release; check your connection or set $version_var"
+            if [ -n "$no_release" ] && ! grep -q '/releases/tag/' "$tmp/feed"; then
+                printf '%s\n' "$no_release" >&2
+                exit 1
+            fi
         fi
         [ -n "$version" ] ||
             fail "couldn't find the newest ${channel:+$channel }release; set $version_var, or download from $site/docs/install/downloads"
     fi
 
     file="$prefix-$version-$os-$arch.tar.xz"
-    base="https://github.com/$repo/releases/download/v$version"
+    base="$github/$repo/releases/download/v$version"
     base=${VEX_TEST_BASE_URL:-$base}
 
     say "Downloading $name $version for $os $arch..."
