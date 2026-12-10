@@ -345,7 +345,7 @@ bad size
 bad size
 ```
 
-- A `guard` adds its names to the block it is in, so it can't reuse the name of a variable already declared there. A function's parameters count as declared in its body, which rules out `guard let name` for a parameter `name`:
+- A `guard` adds its names to the block it is in. It may reuse the name of an optional parameter or local there, as in Swift, and after it the name is the unwrapped value. Reusing a name whose type isn't optional is an error:
 
 ```vex title="guard_same.vx"
 fn greet(name: string?) -> string {
@@ -357,18 +357,14 @@ fn greet(name: string?) -> string {
 
 fn main() {
     println(greet("Ann"))
+    println(greet(nil))
 }
 ```
 
 ```text title="Output"
-error: 'name' is already declared on line 1
- --> guard_same.vx:2:15
-  |
-2 |     guard let name else {
-  |               ^^^^
+hello, Ann
+hello, stranger
 ```
-
-Pick a new name, `guard let n = name`, or use `if let name`, whose name lives only in its block.
 
 - A line break may follow a comma, so `if let a = x,` can have its next condition on the next line.
 - The names exist only where every condition has held: inside the first block of `if` and `while`, and after a `guard`. The `else` block of an `if` or a `guard` can't use them; in a `guard`'s `else`, a bound name gives `unknown name`.
