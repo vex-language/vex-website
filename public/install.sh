@@ -17,6 +17,9 @@
 #   VEX_TEST_BASE_URL
 #                 tests only: folder URL (http allowed) that holds the archive and
 #                 SHA256SUMS, used instead of the GitHub release; needs a version
+#   VEX_TEST_GITHUB_URL
+#                 tests only: server (http allowed) used instead of https://github.com
+#                 to look up the newest release
 
 set -eu
 
@@ -31,6 +34,7 @@ case "$product" in
         prefix="vex-sdk"
         site="https://vexlang.org"
         version_var="VEX_VERSION"
+        no_release=""
         ;;
     ui)
         name="Vex UI"
@@ -38,8 +42,10 @@ case "$product" in
         prefix="vex-ui"
         site="https://ui.vexlang.org"
         version_var="VEX_UI_VERSION"
+        no_release="Vex UI has no release yet. It's in preview: see $site/docs/get-started/install#before-the-first-release for how to try it from source."
         ;;
 esac
+github=${VEX_TEST_GITHUB_URL:-https://github.com}
 
 say() {
     printf '%s\n' "$*"
@@ -57,7 +63,7 @@ has() {
 # Downloads $1 to the file $2.
 fetch() {
     if has curl; then
-        if [ -n "${VEX_TEST_BASE_URL:-}" ]; then
+        if [ -n "${VEX_TEST_BASE_URL:-}${VEX_TEST_GITHUB_URL:-}" ]; then
             curl -fsSL -o "$2" "$1"
         else
             curl -fsSL --proto '=https' --tlsv1.2 -o "$2" "$1"
@@ -98,7 +104,7 @@ platform() {
 
 # Prints the version of the newest stable release, or nothing while there is none.
 newest_stable() {
-    fetch "https://github.com/$repo/releases/latest/download/SHA256SUMS" "$tmp/latest" 2>/dev/null || return 0
+    fetch "$github/$repo/releases/latest/download/SHA256SUMS" "$tmp/latest" 2>/dev/null || return 0
     awk -v p="$prefix" '{
         name = $2
         if (sub("^" p "-", "", name) && sub(/-(macos|linux|windows)-(arm64|x64)\.(tar\.xz|zip)$/, "", name)) {
@@ -110,7 +116,7 @@ newest_stable() {
 
 # Prints the version of the newest release of any kind.
 newest_any() {
-    fetch "https://github.com/$repo/releases.atom" "$tmp/feed" 2>/dev/null || return 0
+    fetch "$github/$repo/releases.atom" "$tmp/feed" 2>/dev/null || return 0
     sed -n 's|.*/releases/tag/v\([^"]*\)".*|\1|p' "$tmp/feed" | head -n 1
 }
 
@@ -167,12 +173,21 @@ main() {
         if [ -z "$version" ] && [ "$channel" != stable ]; then
             version=$(newest_any)
         fi
+        if [ -z "$version" ]; then
+            # Tell an unreachable GitHub apart from a repository without releases.
+            fetch "$github/$repo/releases.atom" "$tmp/feed" 2>/dev/null ||
+                fail "couldn't reach GitHub to find the newest release; check your connection or set $version_var"
+            if [ -n "$no_release" ] && ! grep -q '/releases/tag/' "$tmp/feed"; then
+                printf '%s\n' "$no_release" >&2
+                exit 1
+            fi
+        fi
         [ -n "$version" ] ||
             fail "couldn't find the newest ${channel:+$channel }release; set $version_var, or download from $site/docs/install/downloads"
     fi
 
     file="$prefix-$version-$os-$arch.tar.xz"
-    base="https://github.com/$repo/releases/download/v$version"
+    base="$github/$repo/releases/download/v$version"
     base=${VEX_TEST_BASE_URL:-$base}
 
     say "Downloading $name $version for $os $arch..."
