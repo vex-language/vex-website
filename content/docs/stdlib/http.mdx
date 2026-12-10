@@ -5,6 +5,10 @@ description: API reference for vex:http, an HTTP/1.1 client over TCP and TLS, wi
 
 `vex:http` is an HTTP/1.1 client built on [`vex:net`](/docs/stdlib/net), for calling web APIs and downloading files. Responses come back whatever their status, as in Dart's `http` package and Go's `net/http`; only failing to get one throws an [`http.HttpError`](#errors).
 
+<Callout type="warn" title="Android">
+  HTTPS isn't available on Android yet; plain HTTP and TCP work.
+</Callout>
+
 ```vex
 import "vex:http"
 
