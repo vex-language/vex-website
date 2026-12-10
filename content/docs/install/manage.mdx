@@ -5,7 +5,7 @@ description: Upgrade Vex to a new version, install a specific version, or remove
 
 ## Upgrade
 
-<Tabs items={['Install command', 'Download', 'Homebrew', 'winget', 'From source']}>
+<Tabs items={['Install command', 'Download', 'Homebrew', 'winget (pending)', 'From source']}>
   <Tab value="Install command">
     Run the [install command](/docs/install) again. It replaces the SDK folder with the newest release and leaves your `PATH` as it is.
   </Tab>
@@ -17,7 +17,9 @@ description: Upgrade Vex to a new version, install a specific version, or remove
     brew upgrade vex
     ```
   </Tab>
-  <Tab value="winget">
+  <Tab value="winget (pending)">
+    The winget package is pending review in winget-pkgs; until it is accepted, use the PowerShell [install command](/docs/install).
+
     ```powershell
     winget upgrade VexLanguage.Vex
     ```
