@@ -5,7 +5,7 @@ import { Section } from './section';
 import { CodeCard, StatusList, type StatusItem } from './status-list';
 
 const facts = [
-  ['~85 KB', 'a typical Vex program, with its runtime'],
+  ['~90 KB', 'a hello world, with its runtime'],
   ['No VM', 'one native executable, nothing to install on the board'],
   ['C inside', 'vendor SDKs and drivers are C, called directly'],
   ['ARM64', 'the runtime already runs on 64-bit ARM'],

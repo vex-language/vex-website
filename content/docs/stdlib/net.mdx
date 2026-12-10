@@ -5,6 +5,10 @@ description: API reference for vex:net, with TCP connections and listeners, UDP 
 
 `vex:net` opens TCP connections and listeners, UDP sockets, and TLS connections as a client or a server. Every call that waits is async: other tasks and timers keep running until the socket is ready, so one program can serve many clients without threads. Failures are a `net.NetError` [enum](#errors).
 
+<Callout type="warn" title="Android">
+  HTTPS isn't available on Android yet; plain HTTP and TCP work.
+</Callout>
+
 ```vex title="echo.vx"
 import "vex:net"
 

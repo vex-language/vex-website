@@ -23,10 +23,10 @@ const channels: { id: Channel; label: string; note: string }[] = [
 
 /// Package managers that install the SDK, with the platforms they cover.
 const managers = [
-  { id: 'homebrew', name: 'Homebrew', detail: 'macOS and Linux', os: ['macos', 'linux'], command: 'brew install vex-language/tap/vex', review: null },
+  { id: 'homebrew', name: 'Homebrew', detail: 'macOS and Linux', os: ['macos', 'linux'], command: 'brew tap vex-language/tap && brew trust vex-language/tap && brew install vex-language/tap/vex', review: null },
   {
     id: 'winget',
-    name: 'winget',
+    name: 'winget (pending)',
     detail: 'Windows',
     os: ['windows'],
     command: 'winget install VexLanguage.Vex',
@@ -244,7 +244,7 @@ export function Downloads() {
                       <a href={m.review} className="underline">
                         review in winget-pkgs
                       </a>
-                      ; until it&apos;s accepted, use the download above.
+                      ; until it&apos;s accepted, use the install command above or the PowerShell installer.
                     </p>
                   )}
                 </div>

@@ -6,7 +6,8 @@ const platforms = [
   { name: 'macOS', detail: 'Apple silicon and Intel', status: 'Available' },
   { name: 'Linux', detail: 'x64 and ARM64', status: 'Available' },
   { name: 'Windows', detail: 'x64, with no Visual Studio needed', status: 'Available' },
-  { name: 'iOS and Android', detail: 'Libraries for apps, built with Xcode and the Android NDK', status: 'Available' },
+  { name: 'iOS', detail: 'Libraries for apps, built with Xcode', status: 'Available' },
+  { name: 'Android', detail: 'Libraries for apps, built with the NDK; HTTPS is coming', status: 'Preview' },
 ];
 
 const sample = `import "vex:fs"

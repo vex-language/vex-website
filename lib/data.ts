@@ -25,6 +25,8 @@ export interface BenchmarkData {
   method: string;
   languages: { id: string; name: string; kind: string; note: string | null; version: string | null }[];
   benchmarks: { id: string; title: string; detail: string }[];
+  /// The size of the program `vex new` creates, built with the release shown.
+  helloSize?: { bytes: number; platform: string; version: string; command: string };
   results: { benchmark: string; language: string; mean: number; min: number; stddev: number; runs: number; memory: number; size: number | null }[];
 }
 

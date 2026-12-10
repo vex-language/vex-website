@@ -89,6 +89,8 @@ const data = {
   benchmarks: benchmarks.map(({ expect, ...b }) => b),
   results,
 };
+const previous = path.join(root, 'lib', 'generated', 'benchmarks.json');
+if (fs.existsSync(previous)) data.helloSize = JSON.parse(fs.readFileSync(previous, 'utf8')).helloSize;
 fs.mkdirSync(path.join(root, 'lib', 'generated'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib', 'generated', 'benchmarks.json'), JSON.stringify(data, null, 2) + '\n');
 console.log('Wrote lib/generated/benchmarks.json');
