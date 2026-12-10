@@ -408,5 +408,11 @@
       "memory": 43565056,
       "size": null
     }
-  ]
+  ],
+  "helloSize": {
+    "bytes": 91416,
+    "platform": "macOS arm64",
+    "version": "vex 0.3.1",
+    "command": "vex new hello && cd hello && vex build"
+  }
 }
