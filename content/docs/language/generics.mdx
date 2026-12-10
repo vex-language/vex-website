@@ -245,7 +245,7 @@ A type parameter of a struct, enum, function or method can name a default after 
 
 ```vex title="default_args.vx"
 /// The route of a stack that never pushes one.
-enum NoRoute: Hashable { none }
+enum NoRoute: Hashable {}
 
 struct Stack<R: Hashable = NoRoute> {
     path: [R] = []
@@ -279,7 +279,6 @@ Pair<int, int> [int]
 - In a type, a generic type whose parameters all have defaults can be written without `< >`: `let held: Stack = plain`.
 - A default can name the parameters before it, as `B = A` does, but not itself or those after it. Written type arguments fill the parameters in order and the rest take their defaults, so `Pair<int>` is `Pair<int, int>`.
 - A default of a `pub` declaration can't name a private type. Interfaces, type aliases and extensions can't give defaults.
-- Vex has no `Never` type, so a parameter that a use may not need, such as the route of a stack with one screen, defaults to a small placeholder type declared next to it, as `NoRoute` above.
 
 Parameters with defaults come after those without, as default arguments of functions do:
 
