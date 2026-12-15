@@ -5,7 +5,7 @@ const cases = [
   {
     icon: SquareTerminal,
     title: 'Command-line tools',
-    body: 'Arguments, files, processes and the environment, in one native binary per platform.',
+    body: 'Arguments, files, processes and the environment, compiled to one native binary.',
     href: '/docs/stdlib/os',
   },
   {
