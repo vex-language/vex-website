@@ -6,6 +6,7 @@ import { Hero } from '@/components/home/hero';
 import { Pillars } from '@/components/home/pillars';
 import { UseCases } from '@/components/home/use-cases';
 import { Toolchain } from '@/components/home/toolchain';
+import { Platforms } from '@/components/home/platforms';
 import { Footer } from '@/components/home/footer';
 
 export const metadata: Metadata = pageMetadata({ description: siteDescription, path: '/' });
@@ -34,6 +35,7 @@ export default function HomePage() {
         <Pillars />
         <UseCases />
         <Toolchain />
+        <Platforms />
       </main>
       <Footer />
     </>
