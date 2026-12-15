@@ -4,7 +4,7 @@ import { Logo } from '@/components/logo';
 const columns = [
   { title: 'Learn', links: [['Get started', '/docs'], ['Install', '/docs/install'], ['Language tour', '/docs/tour'], ['Examples', '/docs/examples']] },
   { title: 'Reference', links: [['Language guide', '/docs/language'], ['Standard library', '/docs/stdlib'], ['The vex command', '/docs/tools/cli'], ['Compile errors', '/docs/tools/compile-errors']] },
-  { title: 'Project', links: [['Roadmap', '/roadmap'], ['Benchmarks', '/benchmarks'], ['Design notes', '/docs/internals/compiler'], ['Brand', '/brand'], ['Vex UI', 'https://ui.vexlang.org']] },
+  { title: 'Project', links: [['Roadmap', '/roadmap'], ['Benchmarks', '/benchmarks'], ['Design notes', '/docs/internals/compiler'], ['Brand', '/brand'], ['Vex UI', 'https://ui.vexlang.org'], ['Privacy', '/privacy']] },
 ];
 
 /// The site footer.
@@ -36,9 +36,6 @@ export function Footer() {
         </div>
         <div className="flex flex-wrap justify-between gap-3 border-t border-fd-border pt-6 text-[13px] text-fd-muted-foreground">
           <span>© 2026 The Vex authors. Licensed under MIT or Apache 2.0.</span>
-          <span>
-            No cookies. Anonymous, cookieless analytics. <Link href="/privacy" className="underline underline-offset-2 hover:text-fd-foreground">Privacy</Link>
-          </span>
           <span>Vex 0.2 · Beta</span>
         </div>
       </div>
