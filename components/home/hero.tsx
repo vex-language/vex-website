@@ -3,12 +3,10 @@ import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { FadeIn } from './fade-in';
 import { HeroInstall } from './hero-install';
+import { release } from './release';
 import { sequences } from './sequences';
 import { tokenize } from './tokens';
 import { Terminal } from './terminal';
-
-/// The current pre-release, as published on GitHub Releases.
-const release = '0.3.1';
 
 /// The first section: status, headline, install command and a terminal running real programs.
 export async function Hero() {
