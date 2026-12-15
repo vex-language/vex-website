@@ -151,3 +151,41 @@ html > body[data-scroll-locked] {
     animation: none;
   }
 }
+
+/* The nav's link row doesn't fit below 800px, so the menu keeps its phone layout, with every link, up to there. */
+@media (max-width: 799.98px) {
+  #nd-nav ul.max-sm\:hidden {
+    display: none;
+  }
+  #nd-nav .sm\:hidden {
+    display: flex;
+  }
+  #nd-nav .sm\:flex-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* Nav links stay on one line, and the logo and theme switch keep their size; the search box takes up the slack. */
+#nd-nav ul.max-sm\:hidden a,
+#nd-nav ul.max-sm\:hidden button {
+  white-space: nowrap;
+}
+#nd-nav nav > div > a:first-child,
+#nd-nav nav > div > div.max-lg\:hidden > :not(button) {
+  flex-shrink: 0;
+}
+#nd-nav nav > div > div.max-lg\:hidden > button {
+  min-width: 0;
+}
+@media (min-width: 1024px) and (max-width: 1079.98px) {
+  #nd-nav ul.max-sm\:hidden {
+    gap: 0;
+    padding-inline: 0.75rem;
+  }
+}
+
+/* The Learn menu's chevron belongs to the top bar; the phone menu shows Learn as a heading. */
+#nd-nav .sm\:hidden .vx-nav-chevron {
+  display: none;
+}

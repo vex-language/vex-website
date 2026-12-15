@@ -1,40 +1,73 @@
-import { Reveal } from './reveal';
-import { ArrowLink, Section } from './section';
+import Link from 'next/link';
+import { ArrowRight } from 'lucide-react';
+import { cn } from '@/lib/cn';
+
+const code = 'font-mono text-[0.9em] whitespace-nowrap text-fd-foreground';
 
 const pillars = [
   {
-    title: 'Small and fast',
-    body: 'A hello world builds to about 90 KB on macOS (Apple silicon), close to C in speed. There is no virtual machine to start and no runtime to install: the binary is the whole program.',
-    link: { label: 'See the benchmarks', href: '/benchmarks' },
+    title: 'Native',
+    topic: 'native compilation',
+    body: <>Compiles ahead of time, through C, to a native executable for each platform.</>,
+    href: '/docs/internals/compiler',
   },
   {
-    title: 'Compiled ahead of time',
-    body: 'The compiler turns Vex into readable, portable C and builds it with a C compiler, which the SDK includes on Windows and Linux. A generational garbage collector built into every program scans objects by their exact layout and gives unused memory back to the system, so there is nothing to free by hand.',
-    link: { label: 'How memory works', href: '/docs/internals/memory' },
+    title: 'Safe',
+    topic: 'safety',
+    body: (
+      <>
+        Garbage-collected and null-safe, with <code className={code}>try</code> on every call that can throw an error.
+      </>
+    ),
+    href: '/docs/language/optionals',
   },
   {
-    title: 'Safe and expressive',
-    body: 'Static types with inference, optionals instead of null, exhaustive pattern matching and errors you can see at every call. Familiar to anyone who knows Dart, Swift, Kotlin or Go.',
-    link: { label: 'Take the tour', href: '/docs/tour' },
+    title: 'Concurrent',
+    topic: 'concurrency',
+    body: <>Isolates run work in parallel and share no Vex memory, so Vex code has no data races.</>,
+    href: '/docs/concurrency',
+  },
+  {
+    title: 'Interoperable',
+    topic: 'C interop',
+    body: (
+      <>
+        Call C functions directly with <code className={code}>extern fn</code>, with no header or binding layer.
+      </>
+    ),
+    href: '/docs/projects/c-interop',
   },
 ];
 
-/// The three principles behind Vex.
+/// The four capabilities that define Vex, in a band of columns, each linking to its documentation.
 export function Pillars() {
   return (
-    <Section eyebrow="Why Vex" title="A modern language that compiles to native code" sub="Familiar syntax and safe types, from the first line of code to a standalone binary.">
-      <div className="grid border-t border-fd-border md:grid-cols-3">
-        {pillars.map((p, i) => (
-          <Reveal key={p.title} delay={i * 0.06} className="flex flex-col border-b border-fd-border py-8 md:border-b-0 md:px-8 md:first:pl-0 md:last:pr-0 md:[&+&]:border-l">
-            <p className="mb-4 font-mono text-[13px] text-fd-muted-foreground">0{i + 1}</p>
-            <h3 className="mb-3 font-display text-2xl text-fd-foreground">{p.title}</h3>
-            <p className="mb-6 flex-1 text-[15px] leading-relaxed text-fd-muted-foreground">{p.body}</p>
-            <ArrowLink href={p.link.href} className="text-sm">
-              {p.link.label}
-            </ArrowLink>
-          </Reveal>
+    <section className="border-b border-fd-border">
+      <div className="mx-auto grid max-w-[1120px] grid-cols-2 px-5 md:px-8 lg:grid-cols-4">
+        {pillars.map(({ title, topic, body, href }, i) => (
+          <article
+            key={title}
+            className={cn(
+              'group relative flex flex-col border-fd-border py-8 lg:px-5 lg:py-12 lg:first:pl-0 lg:last:pr-0 xl:px-7',
+              i % 2 ? 'border-l pl-5' : 'pr-5',
+              i > 1 && 'border-t lg:border-t-0',
+              i === 2 && 'lg:border-l lg:pl-5 xl:pl-7',
+            )}
+          >
+            <h3 className="font-display text-[24px] leading-[44px] font-light tracking-[-0.02em] text-fd-foreground sm:text-[40px] lg:text-[30px] xl:text-[38px]">
+              {title}
+            </h3>
+            <p className="mt-2 flex-1 text-[13px] leading-relaxed text-fd-muted-foreground sm:text-sm">{body}</p>
+            <Link
+              href={href}
+              className="mt-4 inline-flex items-center gap-1.5 self-start text-[13px] font-medium text-fd-primary underline-offset-4 after:absolute after:inset-0 group-hover:underline sm:text-sm"
+              aria-label={`Learn more about ${topic}`}
+            >
+              Learn more <ArrowRight className="size-3.5" aria-hidden />
+            </Link>
+          </article>
         ))}
       </div>
-    </Section>
+    </section>
   );
 }

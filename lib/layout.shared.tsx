@@ -1,5 +1,5 @@
 import type { BaseLayoutProps } from 'fumadocs-ui/layouts/shared';
-import { BookOpen, Download, Library, Map, Rocket } from 'lucide-react';
+import { BookOpen, ChevronDown, Code, Download, Library, Map, Rocket } from 'lucide-react';
 import { Logo } from '@/components/logo';
 import { langRepo } from './shared';
 
@@ -21,20 +21,23 @@ export function homeOptions(): BaseLayoutProps {
     links: [
       {
         type: 'menu',
-        text: 'Learn',
+        text: (
+          <span className="inline-flex items-center gap-1">
+            Learn
+            <ChevronDown className="vx-nav-chevron size-3.5 opacity-70" aria-hidden />
+          </span>
+        ),
         items: [
           { text: 'Get started', description: 'Install Vex and run your first program.', url: '/docs/install', icon: <Rocket /> },
           { text: 'Language tour', description: 'The whole language in one page.', url: '/docs/tour', icon: <Map /> },
           { text: 'Language guide', description: 'Syntax and semantics, topic by topic.', url: '/docs/language', icon: <BookOpen /> },
           { text: 'Standard library', description: 'Built-ins and the vex: modules.', url: '/docs/stdlib', icon: <Library /> },
+          { text: 'Examples', description: 'Small complete programs, with their output.', url: '/docs/examples', icon: <Code /> },
         ],
       },
       { text: 'Docs', url: '/docs', active: 'nested-url' },
       { text: 'Playground', url: '/playground' },
-      { text: 'Examples', url: '/docs/examples', active: 'nested-url' },
-      { text: 'Benchmarks', url: '/benchmarks' },
-      { text: 'Roadmap', url: '/roadmap' },
-      { text: 'Vex UI', url: 'https://ui.vexlang.org', external: true },
+      { text: 'Community', url: `${langRepo}/blob/main/CONTRIBUTING.md`, external: true },
       { type: 'button', text: 'Install', url: '/docs/install', icon: <Download />, secondary: true },
     ],
   };
