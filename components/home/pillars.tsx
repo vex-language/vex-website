@@ -8,7 +8,7 @@ const pillars = [
   {
     title: 'Native',
     topic: 'native compilation',
-    body: <>Vex compiles ahead of time, through C, into a native executable for each platform you target.</>,
+    body: <>Compiles ahead of time, through C, to a native executable for each platform.</>,
     href: '/docs/internals/compiler',
   },
   {
@@ -16,7 +16,7 @@ const pillars = [
     topic: 'safety',
     body: (
       <>
-        Garbage-collected memory, optionals instead of null crashes, and <code className={code}>try</code> on every call that can throw an error.
+        Garbage-collected and null-safe, with <code className={code}>try</code> on every call that can throw an error.
       </>
     ),
     href: '/docs/language/optionals',
@@ -24,11 +24,7 @@ const pillars = [
   {
     title: 'Concurrent',
     topic: 'concurrency',
-    body: (
-      <>
-        <code className={code}>async</code> and <code className={code}>await</code> for I/O; isolates run work in parallel and share no Vex memory, so Vex code has no data races.
-      </>
-    ),
+    body: <>Isolates run work in parallel and share no Vex memory, so Vex code has no data races.</>,
     href: '/docs/concurrency',
   },
   {
@@ -36,7 +32,7 @@ const pillars = [
     topic: 'C interop',
     body: (
       <>
-        Declare a C function with <code className={code}>extern fn</code> and call it directly, with no header or binding layer in between.
+        Call C functions directly with <code className={code}>extern fn</code>, with no header or binding layer.
       </>
     ),
     href: '/docs/projects/c-interop',
@@ -52,10 +48,10 @@ export function Pillars() {
           <article
             key={title}
             className={cn(
-              'group relative flex flex-col border-fd-border py-8 lg:px-7 lg:py-12 lg:first:pl-0 lg:last:pr-0',
+              'group relative flex flex-col border-fd-border py-8 lg:px-5 lg:py-12 lg:first:pl-0 lg:last:pr-0 xl:px-7',
               i % 2 ? 'border-l pl-5' : 'pr-5',
               i > 1 && 'border-t lg:border-t-0',
-              i === 2 && 'lg:border-l lg:pl-7',
+              i === 2 && 'lg:border-l lg:pl-5 xl:pl-7',
             )}
           >
             <h3 className="font-display text-[24px] leading-[44px] font-light tracking-[-0.02em] text-fd-foreground sm:text-[40px] lg:text-[30px] xl:text-[38px]">
