@@ -35,22 +35,22 @@ export function CodeTabs({ tabs }: { tabs: Tab[] }) {
           </button>
         ))}
       </div>
-      <div className="relative h-[372px] overflow-hidden">
+      <div className="relative h-[458px] overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={tab.id}
-            initial={reduce ? false : { opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={reduce ? undefined : { opacity: 0, y: -6 }}
-            transition={{ duration: 0.2 }}
-            className="vx-code h-full overflow-auto px-6 py-5 text-[13.5px] leading-[23px]"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: 0.15 }}
+            className="vx-code h-full overflow-auto px-4 py-5 text-[12.5px] leading-[22px] sm:px-6 sm:text-[13.5px]"
             dangerouslySetInnerHTML={{ __html: tab.html }}
           />
         </AnimatePresence>
       </div>
-      <div className="border-t border-slate-800 bg-term px-6 py-4">
+      <div className="border-t border-slate-800 bg-term px-4 py-4 sm:px-6">
         <p className="mb-2 text-[11px] font-semibold tracking-[0.12em] text-slate-500 uppercase">Output</p>
-        <pre className="min-h-[92px] font-mono text-[13px] leading-[23px] text-slate-300">{tab.output}</pre>
+        <pre className="min-h-[88px] font-mono text-[13px] leading-[22px] text-slate-300">{tab.output}</pre>
       </div>
     </div>
   );
