@@ -15,9 +15,6 @@ export function HeroInstall() {
   return (
     <div className="w-full max-w-xl">
       <CopyCommand command={win ? windows : unix} os={win ? 'windows' : 'unix'} size="lg" />
-      <p className="mt-2.5 text-[13px] text-fd-muted-foreground">
-        {win ? 'PowerShell on Windows' : 'macOS and Linux'}. No administrator rights needed.
-      </p>
     </div>
   );
 }
