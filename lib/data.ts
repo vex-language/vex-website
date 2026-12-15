@@ -21,11 +21,11 @@ export interface Phase {
 /// Benchmark results written by `npm run bench`.
 export interface BenchmarkData {
   date: string;
-  machine: { cpu: string; cores: number; memory: string; os: string };
+  machine: { cpu: string; cores: number; memory: string; os: string; load?: { before: number[]; after: number[] }; note?: string | null };
   method: string;
   languages: { id: string; name: string; kind: string; note: string | null; version: string | null }[];
   benchmarks: { id: string; title: string; detail: string }[];
-  /// The size of the program `vex new` creates, built with the release shown.
+  /// The size of the hello world benchmark's Vex binary, from the same run as the timings.
   helloSize?: { bytes: number; platform: string; version: string; command: string };
   results: { benchmark: string; language: string; mean: number; min: number; stddev: number; runs: number; memory: number; size: number | null }[];
 }
