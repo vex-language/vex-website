@@ -3,6 +3,7 @@ import { pageMetadata, siteDescription, siteUrl } from '@/lib/metadata';
 import { langRepo } from '@/lib/shared';
 import { JsonLd } from '@/components/json-ld';
 import { Hero } from '@/components/home/hero';
+import { Facts } from '@/components/home/facts';
 import { Footer } from '@/components/home/footer';
 
 export const metadata: Metadata = pageMetadata({ description: siteDescription, path: '/' });
@@ -28,6 +29,7 @@ export default function HomePage() {
       <JsonLd data={structuredData} />
       <main>
         <Hero />
+        <Facts />
       </main>
       <Footer />
     </>
