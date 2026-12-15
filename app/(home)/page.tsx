@@ -4,15 +4,10 @@ import { langRepo } from '@/lib/shared';
 import { JsonLd } from '@/components/json-ld';
 import { Hero } from '@/components/home/hero';
 import { Pillars } from '@/components/home/pillars';
-import { Glance } from '@/components/home/glance';
-import { Performance } from '@/components/home/performance';
-import { Interop } from '@/components/home/interop';
-import { Devices } from '@/components/home/devices';
+import { UseCases } from '@/components/home/use-cases';
+import { Toolchain } from '@/components/home/toolchain';
 import { Platforms } from '@/components/home/platforms';
-import { VexUi } from '@/components/home/vex-ui';
-import { Pipeline } from '@/components/home/pipeline';
-import { RoadmapSummary } from '@/components/home/roadmap-summary';
-import { Closing } from '@/components/home/closing';
+import { GetStarted } from '@/components/home/get-started';
 import { Footer } from '@/components/home/footer';
 
 export const metadata: Metadata = pageMetadata({ description: siteDescription, path: '/' });
@@ -39,15 +34,10 @@ export default function HomePage() {
       <main>
         <Hero />
         <Pillars />
-        <Glance />
-        <Performance />
+        <UseCases />
+        <Toolchain />
         <Platforms />
-        <VexUi />
-        <Interop />
-        <Devices />
-        <Pipeline />
-        <RoadmapSummary />
-        <Closing />
+        <GetStarted />
       </main>
       <Footer />
     </>

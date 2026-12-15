@@ -1,10 +1,23 @@
 {
-  "date": "2026-11-28",
+  "date": "2026-12-15",
   "machine": {
     "cpu": "Apple M3",
     "cores": 8,
     "memory": "16 GB",
-    "os": "macOS 26.4"
+    "os": "macOS 26.4",
+    "load": {
+      "before": [
+        2.8,
+        4.18,
+        6.99
+      ],
+      "after": [
+        6.61,
+        4.39,
+        6.27
+      ]
+    },
+    "note": "Other apps, including the iOS Simulator, were open during the run."
   },
   "method": "Mean wall-clock time of 20 runs after 2 warm-up runs, measured with hyperfine. Peak memory is the largest resident set size across the timed runs. Every program prints the same result, which is checked before timing.",
   "languages": [
@@ -13,7 +26,7 @@
       "name": "Vex",
       "kind": "native",
       "note": null,
-      "version": "vex 0.1.0-dev+11b0009"
+      "version": "vex 0.3.1"
     },
     {
       "id": "c",
@@ -48,7 +61,7 @@
       "name": "Dart",
       "kind": "native",
       "note": "AOT",
-      "version": "Dart SDK version: 3.7.2 (stable) (Tue Mar 11 04:27:50 2025 -0700) on \"macos_arm64\""
+      "version": "Dart SDK version: 3.14.0 (stable) (Wed Nov 4 16:28:39 2026 -0800) on \"macos_arm64\""
     },
     {
       "id": "kotlin",
@@ -91,29 +104,29 @@
     {
       "benchmark": "fib",
       "language": "vex",
-      "mean": 0.12957582495000003,
-      "min": 0.12753025,
-      "stddev": 0.0013229472552819547,
+      "mean": 0.130115129,
+      "min": 0.12820108300000002,
+      "stddev": 0.0014846579887751556,
       "runs": 20,
       "memory": 1458176,
-      "size": 71104
+      "size": 91568
     },
     {
       "benchmark": "fib",
       "language": "c",
-      "mean": 0.10663635405,
-      "min": 0.103839333,
-      "stddev": 0.001448624688564603,
+      "mean": 0.10701772300000001,
+      "min": 0.105338333,
+      "stddev": 0.001517789793717619,
       "runs": 20,
-      "memory": 1376256,
+      "memory": 1392640,
       "size": 33440
     },
     {
       "benchmark": "fib",
       "language": "rust",
-      "mean": 0.10556378745000002,
-      "min": 0.10401320900000001,
-      "stddev": 0.0011483322025580107,
+      "mean": 0.10825866455000002,
+      "min": 0.10427054200000001,
+      "stddev": 0.002473501213905214,
       "runs": 20,
       "memory": 1572864,
       "size": 441288
@@ -121,159 +134,159 @@
     {
       "benchmark": "fib",
       "language": "go",
-      "mean": 0.11507455005,
-      "min": 0.112392209,
-      "stddev": 0.0017498759391228263,
+      "mean": 0.11597975415000002,
+      "min": 0.112872417,
+      "stddev": 0.002275150102213137,
       "runs": 20,
-      "memory": 3932160,
+      "memory": 3915776,
       "size": 2242690
     },
     {
       "benchmark": "fib",
       "language": "swift",
-      "mean": 0.1304218063,
-      "min": 0.128708167,
-      "stddev": 0.001152845599984076,
+      "mean": 0.13203395410000002,
+      "min": 0.12974512500000002,
+      "stddev": 0.0017474773194104988,
       "runs": 20,
-      "memory": 1884160,
+      "memory": 1916928,
       "size": 50680
     },
     {
       "benchmark": "fib",
       "language": "dart",
-      "mean": 0.19301750205000004,
-      "min": 0.1911525,
-      "stddev": 0.0008916251910066997,
+      "mean": 0.19558404165000004,
+      "min": 0.193017291,
+      "stddev": 0.0032641832507898467,
       "runs": 20,
-      "memory": 14630912,
-      "size": 5380672
+      "memory": 14188544,
+      "size": 5733584
     },
     {
       "benchmark": "fib",
       "language": "kotlin",
-      "mean": 0.14195060410000004,
-      "min": 0.14113229100000002,
-      "stddev": 0.0007155702703167242,
+      "mean": 0.14419780000000001,
+      "min": 0.14209512500000002,
+      "stddev": 0.0019709952943992555,
       "runs": 20,
-      "memory": 37584896,
+      "memory": 37535744,
       "size": null
     },
     {
       "benchmark": "fib",
       "language": "node",
-      "mean": 0.2885099999500001,
-      "min": 0.281773625,
-      "stddev": 0.005872565682328706,
+      "mean": 0.30184389195,
+      "min": 0.291759292,
+      "stddev": 0.004973575719155919,
       "runs": 20,
-      "memory": 46989312,
+      "memory": 47071232,
       "size": null
     },
     {
       "benchmark": "sieve",
       "language": "vex",
-      "mean": 0.048216422900000014,
-      "min": 0.045217,
-      "stddev": 0.0019606830363364364,
+      "mean": 0.052847783550000006,
+      "min": 0.051187750000000004,
+      "stddev": 0.0018976743111826858,
       "runs": 20,
       "memory": 21577728,
-      "size": 71104
+      "size": 91584
     },
     {
       "benchmark": "sieve",
       "language": "c",
-      "mean": 0.049556681299999995,
-      "min": 0.043712292,
-      "stddev": 0.004488681767018078,
+      "mean": 0.05272808545,
+      "min": 0.050835459000000006,
+      "stddev": 0.00274517518806117,
       "runs": 20,
-      "memory": 21430272,
+      "memory": 21413888,
       "size": 33504
     },
     {
       "benchmark": "sieve",
       "language": "rust",
-      "mean": 0.04919358130000001,
-      "min": 0.044242250000000004,
-      "stddev": 0.003643581262814565,
+      "mean": 0.053569220800000004,
+      "min": 0.051111000000000004,
+      "stddev": 0.0025543971070730196,
       "runs": 20,
-      "memory": 21626880,
+      "memory": 21610496,
       "size": 440808
     },
     {
       "benchmark": "sieve",
       "language": "go",
-      "mean": 0.04893069385000001,
-      "min": 0.043548083,
-      "stddev": 0.003011964519325836,
+      "mean": 0.05327411665,
+      "min": 0.05025012500000001,
+      "stddev": 0.002693948238919857,
       "runs": 20,
-      "memory": 24526848,
+      "memory": 24543232,
       "size": 2242674
     },
     {
       "benchmark": "sieve",
       "language": "swift",
-      "mean": 0.056397889550000004,
-      "min": 0.052223250000000006,
-      "stddev": 0.002749593299935723,
+      "mean": 0.0597906106,
+      "min": 0.057558167,
+      "stddev": 0.0033691536568939916,
       "runs": 20,
-      "memory": 21954560,
+      "memory": 21938176,
       "size": 51928
     },
     {
       "benchmark": "sieve",
       "language": "dart",
-      "mean": 0.19985623115,
-      "min": 0.19794425000000002,
-      "stddev": 0.0018414100060861632,
+      "mean": 0.20681746465,
+      "min": 0.20159341700000002,
+      "stddev": 0.0047252807690894355,
       "runs": 20,
-      "memory": 174751744,
-      "size": 5380672
+      "memory": 174145536,
+      "size": 5733584
     },
     {
       "benchmark": "sieve",
       "language": "kotlin",
-      "mean": 0.08964495410000001,
-      "min": 0.08817979100000001,
-      "stddev": 0.0008595507978103515,
+      "mean": 0.09857740625000001,
+      "min": 0.095555625,
+      "stddev": 0.0030407446311478555,
       "runs": 20,
-      "memory": 57835520,
+      "memory": 57851904,
       "size": null
     },
     {
       "benchmark": "sieve",
       "language": "node",
-      "mean": 0.09668317299999998,
-      "min": 0.09372583400000001,
-      "stddev": 0.0012514380093146728,
+      "mean": 0.10147430624999998,
+      "min": 0.098726583,
+      "stddev": 0.0023462025250268145,
       "runs": 20,
-      "memory": 67960832,
+      "memory": 68108288,
       "size": null
     },
     {
       "benchmark": "trees",
       "language": "vex",
-      "mean": 0.2537571917,
-      "min": 0.251335209,
-      "stddev": 0.0015526197278205982,
+      "mean": 0.272759498,
+      "min": 0.25778916700000004,
+      "stddev": 0.008553330463882541,
       "runs": 20,
-      "memory": 48627712,
-      "size": 71232
+      "memory": 48644096,
+      "size": 91712
     },
     {
       "benchmark": "trees",
       "language": "c",
-      "mean": 0.9797738770499997,
-      "min": 0.970527291,
-      "stddev": 0.006644064641005574,
+      "mean": 1.0615999854,
+      "min": 1.039190375,
+      "stddev": 0.015943419595821736,
       "runs": 20,
-      "memory": 18284544,
+      "memory": 18300928,
       "size": 33568
     },
     {
       "benchmark": "trees",
       "language": "rust",
-      "mean": 1.0724956355,
-      "min": 1.064094084,
-      "stddev": 0.003851168734865689,
+      "mean": 1.1569553687500003,
+      "min": 1.122872625,
+      "stddev": 0.02043388796096563,
       "runs": 20,
       "memory": 18497536,
       "size": 441672
@@ -281,19 +294,19 @@
     {
       "benchmark": "trees",
       "language": "go",
-      "mean": 1.17802952075,
-      "min": 1.136465125,
-      "stddev": 0.030791927984488213,
+      "mean": 1.4910645125,
+      "min": 1.387013917,
+      "stddev": 0.05965618132187769,
       "runs": 20,
-      "memory": 48054272,
+      "memory": 47104000,
       "size": 2242786
     },
     {
       "benchmark": "trees",
       "language": "swift",
-      "mean": 2.0658445459,
-      "min": 2.041336,
-      "stddev": 0.014326898222067116,
+      "mean": 2.39924629995,
+      "min": 2.324665333,
+      "stddev": 0.04724751290575394,
       "runs": 20,
       "memory": 35667968,
       "size": 52264
@@ -301,49 +314,49 @@
     {
       "benchmark": "trees",
       "language": "dart",
-      "mean": 0.3433675708000001,
-      "min": 0.340100791,
-      "stddev": 0.0035891499983262626,
+      "mean": 0.40191221229999996,
+      "min": 0.3755605,
+      "stddev": 0.02361818785273691,
       "runs": 20,
-      "memory": 82296832,
-      "size": 5380672
+      "memory": 81641472,
+      "size": 5733584
     },
     {
       "benchmark": "trees",
       "language": "kotlin",
-      "mean": 0.25963983535000007,
-      "min": 0.25402762500000003,
-      "stddev": 0.0029422189614622765,
+      "mean": 0.34949410820000004,
+      "min": 0.330165875,
+      "stddev": 0.028421090225129786,
       "runs": 20,
-      "memory": 495566848,
+      "memory": 483115008,
       "size": null
     },
     {
       "benchmark": "trees",
       "language": "node",
-      "mean": 0.42619159370000004,
-      "min": 0.41458720800000004,
-      "stddev": 0.0052310276513429285,
+      "mean": 0.5498421395499999,
+      "min": 0.526626875,
+      "stddev": 0.015372980556263375,
       "runs": 20,
-      "memory": 207683584,
+      "memory": 207749120,
       "size": null
     },
     {
       "benchmark": "hello",
       "language": "vex",
-      "mean": 0.0015644479,
-      "min": 0.001318125,
-      "stddev": 0.00030167796776397186,
+      "mean": 0.0018537708000000003,
+      "min": 0.00152625,
+      "stddev": 0.000261610997183665,
       "runs": 20,
-      "memory": 1409024,
-      "size": 52688
+      "memory": 1425408,
+      "size": 91376
     },
     {
       "benchmark": "hello",
       "language": "c",
-      "mean": 0.0015143606000000002,
-      "min": 0.001267375,
-      "stddev": 0.00027971918638941795,
+      "mean": 0.0014641187000000002,
+      "min": 0.0011986660000000001,
+      "stddev": 0.00021054304039019522,
       "runs": 20,
       "memory": 1392640,
       "size": 33424
@@ -351,19 +364,19 @@
     {
       "benchmark": "hello",
       "language": "rust",
-      "mean": 0.0018141188000000007,
-      "min": 0.001478708,
-      "stddev": 0.00034453800055002723,
+      "mean": 0.0018606438,
+      "min": 0.001549208,
+      "stddev": 0.0002662218177603821,
       "runs": 20,
-      "memory": 1556480,
+      "memory": 1540096,
       "size": 440776
     },
     {
       "benchmark": "hello",
       "language": "go",
-      "mean": 0.00228893145,
-      "min": 0.001904042,
-      "stddev": 0.0002558049616683681,
+      "mean": 0.002311883350000001,
+      "min": 0.0020215000000000003,
+      "stddev": 0.00028231669776097293,
       "runs": 20,
       "memory": 3915776,
       "size": 2242674
@@ -371,48 +384,48 @@
     {
       "benchmark": "hello",
       "language": "swift",
-      "mean": 0.0019240563000000003,
-      "min": 0.001711,
-      "stddev": 0.0002109779922853267,
+      "mean": 0.0022035125999999997,
+      "min": 0.0019167910000000002,
+      "stddev": 0.00017163871637047759,
       "runs": 20,
-      "memory": 1654784,
+      "memory": 1671168,
       "size": 50648
     },
     {
       "benchmark": "hello",
       "language": "dart",
-      "mean": 0.00894925,
-      "min": 0.008361917,
-      "stddev": 0.0004480525304025249,
+      "mean": 0.01194368755,
+      "min": 0.01036225,
+      "stddev": 0.0008975852453824433,
       "runs": 20,
-      "memory": 14663680,
-      "size": 5380672
+      "memory": 14139392,
+      "size": 5733584
     },
     {
       "benchmark": "hello",
       "language": "kotlin",
-      "mean": 0.04436696255,
-      "min": 0.043546792,
-      "stddev": 0.0005058501569462806,
+      "mean": 0.05111359584999999,
+      "min": 0.046607458000000004,
+      "stddev": 0.005084603600774663,
       "runs": 20,
-      "memory": 37552128,
+      "memory": 37535744,
       "size": null
     },
     {
       "benchmark": "hello",
       "language": "node",
-      "mean": 0.027620260450000007,
-      "min": 0.026512833000000003,
-      "stddev": 0.0007459485409188035,
+      "mean": 0.03374579380000001,
+      "min": 0.030331042000000003,
+      "stddev": 0.002319632659272576,
       "runs": 20,
-      "memory": 43565056,
+      "memory": 43614208,
       "size": null
     }
   ],
   "helloSize": {
-    "bytes": 91416,
+    "bytes": 91376,
     "platform": "macOS arm64",
     "version": "vex 0.3.1",
-    "command": "vex new hello && cd hello && vex build"
+    "command": "vex build main.vx"
   }
 }

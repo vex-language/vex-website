@@ -53,6 +53,7 @@ function readHyperfine(file) {
 
 const only = process.argv.slice(2);
 const results = [];
+const loadBefore = os.loadavg().map((l) => Number(l.toFixed(2)));
 
 for (const b of benchmarks) {
   const dir = path.join(here, b.id);
@@ -81,7 +82,14 @@ for (const b of benchmarks) {
 const cpu = tryVersion('sysctl -n machdep.cpu.brand_string');
 const data = {
   date: new Date().toISOString().slice(0, 10),
-  machine: { cpu, cores: os.cpus().length, memory: `${Math.round(os.totalmem() / 1073741824)} GB`, os: `macOS ${tryVersion('sw_vers -productVersion')}` },
+  machine: {
+    cpu,
+    cores: os.cpus().length,
+    memory: `${Math.round(os.totalmem() / 1073741824)} GB`,
+    os: `macOS ${tryVersion('sw_vers -productVersion')}`,
+    load: { before: loadBefore, after: os.loadavg().map((l) => Number(l.toFixed(2))) },
+    note: process.env.BENCH_NOTE ?? null,
+  },
   method: 'Mean wall-clock time of 20 runs after 2 warm-up runs, measured with hyperfine. Peak memory is the largest resident set size across the timed runs. Every program prints the same result, which is checked before timing.',
   languages: languages
     .filter((l) => results.some((r) => r.language === l.id))
@@ -89,8 +97,12 @@ const data = {
   benchmarks: benchmarks.map(({ expect, ...b }) => b),
   results,
 };
-const previous = path.join(root, 'lib', 'generated', 'benchmarks.json');
-if (fs.existsSync(previous)) data.helloSize = JSON.parse(fs.readFileSync(previous, 'utf8')).helloSize;
+// The hello world size comes from this run's own Vex build, so every number shares one date and version.
+const hello = results.find((r) => r.benchmark === 'hello' && r.language === 'vex');
+if (hello?.size) {
+  const arch = os.arch() === 'arm64' ? 'arm64' : 'x64';
+  data.helloSize = { bytes: hello.size, platform: `macOS ${arch}`, version: data.languages.find((l) => l.id === 'vex')?.version ?? 'vex', command: 'vex build main.vx' };
+}
 fs.mkdirSync(path.join(root, 'lib', 'generated'), { recursive: true });
 fs.writeFileSync(path.join(root, 'lib', 'generated', 'benchmarks.json'), JSON.stringify(data, null, 2) + '\n');
 console.log('Wrote lib/generated/benchmarks.json');

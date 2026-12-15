@@ -1,76 +1,39 @@
-import { Code } from './code';
-import { Reveal } from './reveal';
-import { Section } from './section';
+import Link from 'next/link';
+import { ArrowRight, Laptop, Monitor, Server, Smartphone, TabletSmartphone } from 'lucide-react';
 
+const code = 'font-mono text-[0.9em] whitespace-nowrap text-fd-foreground';
+
+/// Systems Vex 0.3.1 builds for, as `vex help build` lists their targets.
 const platforms = [
-  { name: 'macOS', detail: 'Apple silicon and Intel', status: 'Available' },
-  { name: 'Linux', detail: 'x64 and ARM64', status: 'Available' },
-  { name: 'Windows', detail: 'x64, with no Visual Studio needed', status: 'Available' },
-  { name: 'iOS', detail: 'Libraries for apps, built with Xcode', status: 'Available' },
-  { name: 'Android', detail: 'Libraries for apps, built with the NDK; HTTPS is coming', status: 'Preview' },
+  { icon: Laptop, name: 'macOS', arch: 'arm64 · x64' },
+  { icon: Server, name: 'Linux', arch: 'x64 · arm64 · armv7' },
+  { icon: Monitor, name: 'Windows', arch: 'x64' },
+  { icon: Smartphone, name: 'iOS', arch: 'arm64' },
+  { icon: TabletSmartphone, name: 'Android', arch: 'arm64 · armv7 · x64' },
 ];
 
-const sample = `import "vex:fs"
-import "vex:os"
-
-fn main() {
-    var total = 0
-    for path in os.args() {
-        let text = try fs.read(path) catch e {
-            println("{path}: {e.message}")
-            continue
-        }
-        let count = text.lines().len
-        total += count
-        println("{count}\\t{path}")
-    }
-    println("{total}\\ttotal")
-}`;
-
-/// Where Vex runs today, with a small portable program.
+/// The systems Vex builds for, and how to build for another one.
 export function Platforms() {
   return (
-    <Section
-      eyebrow="Platforms"
-      title="One pipeline, every target"
-      sub="The compiler emits portable C, so the same source builds a native executable on every supported platform."
-      action={{ label: 'See the roadmap', href: '/roadmap' }}
-    >
-      <div className="grid gap-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <Reveal>
-          <div className="overflow-hidden rounded-xl border border-fd-border">
-            {platforms.map((p) => (
-              <div key={p.name} className="flex items-center justify-between gap-4 border-b border-fd-border px-5 py-4 last:border-b-0">
-                <div>
-                  <p className="font-semibold text-fd-foreground">{p.name}</p>
-                  <p className="text-sm text-fd-muted-foreground">{p.detail}</p>
-                </div>
-                <span
-                  className={
-                    p.status === 'Available'
-                      ? 'rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300'
-                      : 'rounded-md bg-fd-muted px-2.5 py-1 text-xs font-semibold text-fd-muted-foreground'
-                  }
-                >
-                  {p.status}
-                </span>
-              </div>
-            ))}
-          </div>
-        </Reveal>
-        <Reveal delay={0.08} className="min-w-0">
-          <div className="overflow-hidden rounded-xl border border-slate-800 bg-code">
-            <div className="flex items-center justify-between border-b border-slate-800 bg-[#0f172a] px-5 py-3">
-              <span className="font-mono text-[13px] text-slate-300">lines.vx</span>
-              <span className="text-[11px] font-semibold tracking-[0.12em] text-slate-500 uppercase">macOS · Linux · Windows</span>
-            </div>
-            <Code code={sample} className="px-5 py-4 text-[13px] leading-[23px]" />
-          </div>
-          <p className="mt-3 text-sm text-fd-muted-foreground">
-            Counts the lines of the files you pass in. <code className="font-mono text-[13px]">vex build lines.vx</code> turns it into an 86 KB standalone executable.
-          </p>
-        </Reveal>
+    <section className="border-b border-fd-border">
+      <div className="mx-auto max-w-[1120px] px-5 py-16 md:px-8 md:py-24">
+        <h2 className="font-display text-[32px] leading-tight font-light tracking-[-0.02em] text-fd-foreground md:text-[40px]">Runs everywhere</h2>
+        <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-fd-muted-foreground md:text-base">
+          Build for another system with <code className={code}>vex build --target</code>. Apple targets build on a Mac.
+        </p>
+        <ul className="mt-8 grid grid-cols-2 overflow-hidden rounded-xl border border-fd-border bg-fd-border md:mt-12 lg:grid-cols-5" style={{ gap: 1 }}>
+          {platforms.map(({ icon: Icon, name, arch }) => (
+            <li key={name} className="flex flex-col bg-fd-background p-5 last:col-span-2 sm:p-6 lg:last:col-span-1">
+              <Icon className="size-6 text-fd-foreground" strokeWidth={1.5} aria-hidden />
+              <p className="mt-4 font-display text-xl text-fd-foreground">{name}</p>
+              <p className="mt-1 font-mono text-xs text-fd-muted-foreground [font-variant-ligatures:none]">{arch}</p>
+            </li>
+          ))}
+        </ul>
+        <Link href="/docs/tools/cross-builds" className="mt-6 inline-flex items-center gap-1.5 text-sm font-medium text-fd-primary underline-offset-4 hover:underline">
+          Cross builds <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
       </div>
-    </Section>
+    </section>
   );
 }
