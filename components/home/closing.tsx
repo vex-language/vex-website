@@ -10,7 +10,7 @@ export function Closing() {
       <Reveal className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-8 px-4 py-20 md:px-6">
         <div className="max-w-xl">
           <h2 className="font-display text-3xl font-light tracking-tight md:text-[42px] md:leading-[1.15]">Start building with Vex</h2>
-          <p className="mt-3 text-[17px] text-slate-400">Install the compiler and run your first program in a few minutes.</p>
+          <p className="mt-3 text-[17px] text-slate-400">Install the compiler and run your first program.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Button asChild size="lg">
