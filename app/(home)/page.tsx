@@ -4,7 +4,6 @@ import { langRepo } from '@/lib/shared';
 import { JsonLd } from '@/components/json-ld';
 import { Hero } from '@/components/home/hero';
 import { Pillars } from '@/components/home/pillars';
-import { Tour } from '@/components/home/tour';
 import { Footer } from '@/components/home/footer';
 
 export const metadata: Metadata = pageMetadata({ description: siteDescription, path: '/' });
@@ -31,7 +30,6 @@ export default function HomePage() {
       <main>
         <Hero />
         <Pillars />
-        <Tour />
       </main>
       <Footer />
     </>
