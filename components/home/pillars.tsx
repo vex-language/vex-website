@@ -17,7 +17,7 @@ const pillars = [
     topic: 'safety',
     body: (
       <>
-        A garbage collector manages memory, optional types rule out null crashes, and every call that can fail is marked with <code className={code}>try</code>.
+        A garbage collector manages memory, optional types rule out null crashes, and every call that can throw an error is marked with <code className={code}>try</code>.
       </>
     ),
     href: '/docs/language/optionals',
@@ -28,7 +28,7 @@ const pillars = [
     topic: 'concurrency',
     body: (
       <>
-        <code className={code}>async</code> and <code className={code}>await</code> keep I/O responsive, and isolates run work in parallel on other cores with no shared memory and no data races.
+        <code className={code}>async</code> and <code className={code}>await</code> keep I/O responsive, and isolates run work in parallel on other cores; they share no Vex memory, so Vex code has no data races.
       </>
     ),
     href: '/docs/concurrency',
