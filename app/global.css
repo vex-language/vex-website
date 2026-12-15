@@ -184,3 +184,8 @@ html > body[data-scroll-locked] {
     padding-inline: 0.75rem;
   }
 }
+
+/* The Learn menu's chevron belongs to the top bar; the phone menu shows Learn as a heading. */
+#nd-nav .sm\:hidden .vx-nav-chevron {
+  display: none;
+}
