@@ -48,7 +48,7 @@ export function Facts() {
     facts.push({
       value: ms(treesVex.mean),
       label: 'Binary trees',
-      detail: `C malloc/free ${ms(treesC.mean)}, Go${nb}${ms(treesGo.mean)}, Kotlin${nb}${ms(treesKotlin.mean)}; peak memory ${keep(formatBytes(treesVex.memory))} vs ${keep(`C ${formatBytes(treesC.memory)}`)}`,
+      detail: `Allocation + GC benchmark. C malloc/free ${ms(treesC.mean)}, Go${nb}${ms(treesGo.mean)}, Kotlin${nb}${ms(treesKotlin.mean)}; peak memory ${keep(formatBytes(treesVex.memory))} vs ${keep(`C ${formatBytes(treesC.memory)}`)}`,
       href: '/benchmarks',
     });
   }
@@ -66,6 +66,7 @@ export function Facts() {
         {facts.map((f, i) => (
           <div
             key={f.label}
+            data-tip-bound
             className={cn(
               'group relative flex flex-col border-fd-border py-8 lg:px-7 lg:py-12 lg:first:pl-0 lg:last:pr-0',
               i % 2 ? 'border-l pl-5' : 'pr-5',

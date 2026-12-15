@@ -5,6 +5,8 @@ import { type CSSProperties, useCallback, useEffect, useId, useLayoutEffect, use
 const margin = 8;
 
 /// A small info button whose tooltip shows [text] on hover, focus or tap, kept inside the viewport.
+///
+/// Put `data-tip-bound` on the surrounding card so a tooltip that must open upwards clears it.
 export function InfoTip({ label, text }: { label: string; text: string }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
@@ -23,8 +25,12 @@ export function InfoTip({ label, text }: { label: string; text: string }) {
     t.style.width = `${width}px`;
     const height = t.offsetHeight;
     const left = Math.min(Math.max(b.left + b.width / 2 - width / 2, margin), vw - width - margin);
+    // Below the button by default. Only when the viewport has no room below does it go above, and then
+    // above the whole card it belongs to, so it never covers the card's own content.
     const below = b.bottom + 8;
-    const top = below + height > window.innerHeight - margin && b.top - 8 - height > margin ? b.top - 8 - height : below;
+    const card = button.current?.closest('[data-tip-bound]')?.getBoundingClientRect() ?? b;
+    const above = card.top - 8 - height;
+    const top = below + height > window.innerHeight - margin && above > margin ? above : below;
     setStyle({ left, top, width });
   }, []);
 
