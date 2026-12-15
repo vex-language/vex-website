@@ -7,38 +7,57 @@ interface Fact {
   value: string;
   label: string;
   detail: string;
-  href: string;
+  href?: string;
   mono?: boolean;
 }
 
 const nb = '\u00a0';
 const ms = (seconds: number) => `${Math.round(seconds * 1000).toLocaleString('en')}${nb}ms`;
-/// Returns [text] with every space a no-break space, so a number stays with its unit and language.
-const keep = (text: string) => text.replaceAll(' ', nb);
+/// Returns [text] with no-break spaces and hyphens, so a number stays with its unit, language and version.
+const keep = (text: string) => text.replaceAll(' ', nb).replaceAll('-', '\u2011');
 
-/// The four facts that matter most when evaluating Vex, each linking to its evidence.
+/// The four facts that matter most when evaluating Vex, linking to their evidence where the site shows it.
 export function Facts() {
   const data = getBenchmarks();
   const mean = (bench: string, lang: string) => data?.results.find((r) => r.benchmark === bench && r.language === lang)?.mean;
   const [hello, helloC, helloGo] = ['vex', 'c', 'go'].map((l) => mean('hello', l));
-  const [trees, treesC, treesGo] = ['vex', 'c', 'go'].map((l) => mean('trees', l));
+  const trees = (lang: string) => data?.results.find((r) => r.benchmark === 'trees' && r.language === lang);
+  const [treesVex, treesC, treesGo, treesKotlin] = ['vex', 'c', 'go', 'kotlin'].map(trees);
   const facts: Fact[] = [];
   if (data?.helloSize) {
-    const version = data.helloSize.version.replace(/^vex /, '');
-    facts.push({ value: keep(formatBytes(data.helloSize.bytes)), label: 'Hello world binary', detail: `Standalone executable, ${keep(`Vex ${version}`)} on ${keep(data.helloSize.platform)}`, href: '/benchmarks' });
-  }
-  if (hello && helloC && helloGo) {
-    facts.push({ value: keep(formatTime(hello)), label: 'Start-up time', detail: `Hello world on ${keep(data!.machine.cpu)}; ${keep(`C ${formatTime(helloC)}`)}, ${keep(`Go ${formatTime(helloGo)}`)}`, href: '/benchmarks' });
-  }
-  if (trees && treesC && treesGo) {
+    const { bytes, version, platform, command } = data.helloSize;
     facts.push({
-      value: `${(treesC / trees).toFixed(1)}×`,
-      label: `Faster allocation than${nb}C`,
-      detail: `Binary trees, 67${nb}million objects: ${ms(trees)}, C${nb}${ms(treesC)}, Go${nb}${ms(treesGo)}`,
+      value: keep(formatBytes(bytes)),
+      label: 'Hello world binary',
+      detail: `${keep(version.replace(/^vex/, 'Vex'))} on ${keep(platform)}: ${command}`,
+    });
+  }
+  if (data && hello && helloC && helloGo) {
+    // The timings may come from an older build than the binary size above, so they name their own build and date.
+    const build = data.languages.find((l) => l.id === 'vex')?.version?.replace(/^vex (\S+?)(\+.*)?$/, 'Vex $1') ?? 'Vex';
+    const date = new Date(data.date).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+    facts.push({
+      value: keep(formatTime(hello)),
+      label: 'Start-up time',
+      detail: `Hello world, ${keep(build)}, ${keep(date)}, ${keep(data.machine.cpu)}; ${keep(`C ${formatTime(helloC)}`)}, ${keep(`Go ${formatTime(helloGo)}`)}`,
       href: '/benchmarks',
     });
   }
-  facts.push({ value: 'extern fn', label: 'Calls C directly', detail: 'No headers or glue code; each call is a plain C call', href: '/docs/projects/c-interop', mono: true });
+  if (treesVex && treesC && treesGo && treesKotlin) {
+    facts.push({
+      value: ms(treesVex.mean),
+      label: `Binary trees ${keep('(allocation + GC)')}`,
+      detail: `C malloc/free ${ms(treesC.mean)}, Go${nb}${ms(treesGo.mean)}, Kotlin${nb}${ms(treesKotlin.mean)}; peak memory ${keep(formatBytes(treesVex.memory))} vs ${keep(`C ${formatBytes(treesC.memory)}`)}`,
+      href: '/benchmarks',
+    });
+  }
+  facts.push({
+    value: 'extern fn',
+    label: 'Calls C directly',
+    detail: 'Declare a C function in Vex and call it directly; no header or binding layer for functions.',
+    href: '/docs/projects/c-interop',
+    mono: true,
+  });
 
   return (
     <section className="border-b border-fd-border">
@@ -54,9 +73,13 @@ export function Facts() {
             )}
           >
             <dt className="order-2 mt-2 text-sm font-medium text-fd-foreground">
-              <Link href={f.href} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">
-                {f.label}
-              </Link>
+              {f.href ? (
+                <Link href={f.href} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">
+                  {f.label}
+                </Link>
+              ) : (
+                f.label
+              )}
             </dt>
             <dd
               className={cn(
