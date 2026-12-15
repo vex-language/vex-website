@@ -30,10 +30,10 @@ export function Facts() {
       value: keep(formatBytes(bytes)),
       label: 'Hello world binary',
       detail: `${keep(version.replace(/^vex/, 'Vex'))} on ${keep(platform)}: ${command}`,
+      href: '/benchmarks',
     });
   }
   if (data && hello && helloC && helloGo) {
-    // The timings may come from an older build than the binary size above, so they name their own build and date.
     const build = data.languages.find((l) => l.id === 'vex')?.version?.replace(/^vex (\S+?)(\+.*)?$/, 'Vex $1') ?? 'Vex';
     const date = new Date(data.date).toLocaleDateString('en', { month: 'short', day: 'numeric', timeZone: 'UTC' });
     facts.push({
