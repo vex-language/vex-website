@@ -1,4 +1,4 @@
-/// Programs for the home page tour. Each was built and run with the released vex 0.3.1, and [output] is what it printed.
+/// Programs for the home page tour. Each was run with `vex run main.vx` on the released vex 0.3.1, and [output] is everything it printed.
 export const tourSamples = [
   {
     "id": "basics",
@@ -21,7 +21,7 @@ export const tourSamples = [
   {
     "id": "interop",
     "label": "C interop",
-    "code": "extern fn sqrt(x: float) -> float\nextern fn strlen(s: string) -> int\nextern fn abs(x: int32) -> int32\n\nfn main() {\n    println(\"sqrt(2) = {sqrt(2.0)}\")\n    println(\"strlen = {strlen(\"héllo\")}\")\n    println(\"abs(-42) = {abs(-42)}\")\n}",
+    "code": "extern fn sqrt(x: float) -> float\nextern fn strlen(s: string) -> uint64\nextern fn abs(x: int32) -> int32\n\nfn main() {\n    println(\"sqrt(2) = {sqrt(2.0)}\")\n    println(\"strlen = {strlen(\"héllo\")}\")\n    println(\"abs(-42) = {abs(-42)}\")\n}",
     "output": "sqrt(2) = 1.4142135623730951\nstrlen = 6\nabs(-42) = 42"
   },
 ];
