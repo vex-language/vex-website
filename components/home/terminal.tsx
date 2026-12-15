@@ -1,12 +1,13 @@
 'use client';
 import { Check, Copy, RotateCcw } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/lib/cn';
 
-/// A run of highlighted text with its colour.
+/// A run of highlighted text with its colour in the light and dark themes.
 export interface Token {
   text: string;
-  color?: string;
+  light?: string;
+  dark?: string;
 }
 
 /// A shell command and what it printed.
@@ -70,11 +71,11 @@ function Code({ lines, count, caret }: { lines: Token[][]; count: number; caret:
   for (let l = 0; l < lines.length; l++) {
     const parts: ReactNode[] = [];
     for (let t = 0; t < lines[l].length && left > 0; t++) {
-      const { text, color } = lines[l][t];
+      const { text, light, dark } = lines[l][t];
       const shown = text.slice(0, left);
       left -= shown.length;
       parts.push(
-        <span key={t} style={{ color }}>
+        <span key={t} className="vx-token" style={{ '--light': light, '--dark': dark } as CSSProperties}>
           {shown}
         </span>,
       );
@@ -100,10 +101,10 @@ function Screen({ seq, frame, caret, rows }: { seq: Sequence; frame: Omit<Frame,
   const typing = frame.typed < seq.code.length;
   return (
     <div className="flex h-full flex-col">
-      <pre className={cn(mono, 'px-4 py-4 text-slate-200 sm:px-6')} style={{ minHeight: `calc(${rows}lh + 2rem)` }}>
+      <pre className={cn(mono, 'px-4 py-4 text-slate-800 sm:px-6 dark:text-slate-200')} style={{ minHeight: `calc(${rows}lh + 2rem)` }}>
         <Code lines={seq.lines} count={frame.typed} caret={caret && typing} />
       </pre>
-      <div className={cn(mono, 'flex-1 border-t border-slate-800 bg-term px-4 py-4 text-slate-300 sm:px-6')}>
+      <div className={cn(mono, 'flex-1 border-t border-fd-border bg-fd-card px-4 py-4 text-slate-700 sm:px-6 dark:border-slate-800 dark:bg-term dark:text-slate-300')}>
         {seq.steps.map((step, i) => {
           if (typing || i > frame.step) return null;
           const current = i === frame.step;
@@ -112,15 +113,15 @@ function Screen({ seq, frame, caret, rows }: { seq: Sequence; frame: Omit<Frame,
           return (
             <Fragment key={i}>
               <p>
-                <span className="text-slate-500 select-none">$ </span>
-                <span className="text-slate-100">{step.command.slice(0, chars)}</span>
+                <span className="text-slate-500 select-none dark:text-slate-400">$ </span>
+                <span className="text-slate-900 dark:text-slate-100">{step.command.slice(0, chars)}</span>
                 {caret && current && !ran && <span className="vx-caret" />}
               </p>
-              {ran && <p className="mb-1.5 text-slate-400">{step.output}</p>}
+              {ran && <p className="mb-1.5 text-slate-600 dark:text-slate-400">{step.output}</p>}
             </Fragment>
           );
         })}
-        {typing && <p className="text-slate-600 select-none">$</p>}
+        {typing && <p className="text-slate-500 select-none dark:text-slate-400">$</p>}
       </div>
     </div>
   );
@@ -169,14 +170,14 @@ export function Terminal({ sequences }: { sequences: Sequence[] }) {
   const finished = !still && step >= done;
 
   return (
-    <div ref={root} className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-800 bg-code shadow-sm">
-      <div className="flex items-center gap-3 border-b border-slate-800 bg-[#0f172a] py-2 pr-2 pl-4">
+    <div ref={root} className="flex h-full flex-col overflow-hidden rounded-xl border border-fd-border bg-fd-background shadow-sm dark:border-slate-800 dark:bg-code">
+      <div className="flex items-center gap-3 border-b border-fd-border bg-fd-muted py-2 pr-2 pl-4 dark:border-slate-800 dark:bg-[#0f172a]">
         <div className="flex gap-1.5" aria-hidden>
-          <span className="size-2.5 rounded-full bg-slate-700" />
-          <span className="size-2.5 rounded-full bg-slate-700" />
-          <span className="size-2.5 rounded-full bg-slate-700" />
+          <span className="size-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+          <span className="size-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
+          <span className="size-2.5 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
-        <p className="flex-1 truncate text-center font-mono text-xs text-slate-400" aria-hidden>
+        <p className="flex-1 truncate text-center font-mono text-xs text-slate-600 dark:text-slate-400" aria-hidden>
           main.vx
         </p>
         <div className="flex gap-0.5">
@@ -187,7 +188,7 @@ export function Terminal({ sequences }: { sequences: Sequence[] }) {
                 type="button"
                 aria-pressed={i === stillSeq}
                 onClick={() => setStillSeq(i)}
-                className={cn('rounded-md px-2 py-1 text-xs transition-colors hover:text-slate-100', i === stillSeq ? 'text-slate-100' : 'text-slate-500')}
+                className={cn('rounded-md px-2 py-1 text-xs transition-colors hover:text-fd-foreground dark:hover:text-slate-100', i === stillSeq ? 'text-fd-foreground dark:text-slate-100' : 'text-slate-600 dark:text-slate-400')}
               >
                 {s.label}
               </button>
@@ -201,7 +202,7 @@ export function Terminal({ sequences }: { sequences: Sequence[] }) {
                 setTimeout(() => setCopied(false), 1500);
               })
             }
-            className="grid size-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
+            className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
           >
             {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
           </button>
@@ -211,7 +212,7 @@ export function Terminal({ sequences }: { sequences: Sequence[] }) {
               aria-label="Replay"
               onClick={() => setStep(0)}
               disabled={!finished}
-              className="grid size-7 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 disabled:pointer-events-none disabled:opacity-0"
+              className="grid size-7 place-items-center rounded-md text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100 disabled:pointer-events-none disabled:opacity-0"
             >
               <RotateCcw className="size-3.5" />
             </button>
