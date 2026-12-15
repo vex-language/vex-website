@@ -7,7 +7,7 @@ const columns = [
   { title: 'Learn', links: [['Get started', '/docs'], ['Install', '/docs/install'], ['Language tour', '/docs/tour'], ['Examples', '/docs/examples']] },
   { title: 'Reference', links: [['Language guide', '/docs/language'], ['Standard library', '/docs/stdlib'], ['The vex command', '/docs/tools/cli'], ['Compile errors', '/docs/tools/compile-errors']] },
   { title: 'Project', links: [['Roadmap', '/roadmap'], ['Benchmarks', '/benchmarks'], ['Design notes', '/docs/internals/compiler'], ['Brand', '/brand'], ['Vex UI', 'https://ui.vexlang.org'], ['Privacy', '/privacy']] },
-  { title: 'Community', links: [['GitHub', langRepo], ['Contributing', `${langRepo}/blob/main/CONTRIBUTING.md`], ['Security policy', `${langRepo}/blob/main/SECURITY.md`]] },
+  { title: 'Community', links: [['GitHub', langRepo], ['Contributing', `${langRepo}/blob/main/CONTRIBUTING.md`], ['Security policy', `${langRepo}/blob/main/SECURITY.md`], ['Code of conduct', `${langRepo}/blob/main/CODE_OF_CONDUCT.md`]] },
 ];
 
 /// The GitHub mark, from GitHub's Octicons.
