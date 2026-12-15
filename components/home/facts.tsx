@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getBenchmarks } from '@/lib/data';
 import { formatBytes, formatTime } from '@/lib/format';
 import { cn } from '@/lib/cn';
+import { InfoTip } from './info-tip';
 
 interface Fact {
   value: string;
@@ -46,7 +47,7 @@ export function Facts() {
   if (treesVex && treesC && treesGo && treesKotlin) {
     facts.push({
       value: ms(treesVex.mean),
-      label: `Binary trees ${keep('(allocation + GC)')}`,
+      label: 'Binary trees',
       detail: `C malloc/free ${ms(treesC.mean)}, Go${nb}${ms(treesGo.mean)}, Kotlin${nb}${ms(treesKotlin.mean)}; peak memory ${keep(formatBytes(treesVex.memory))} vs ${keep(`C ${formatBytes(treesC.memory)}`)}`,
       href: '/benchmarks',
     });
@@ -72,7 +73,7 @@ export function Facts() {
               i === 2 && 'lg:border-l lg:pl-7',
             )}
           >
-            <dt className="order-2 mt-2 text-sm font-medium text-fd-foreground">
+            <dt className="order-2 mt-2 text-[13px] font-medium whitespace-nowrap text-fd-foreground sm:text-sm">
               {f.href ? (
                 <Link href={f.href} className="after:absolute after:inset-0 group-hover:underline group-hover:underline-offset-4">
                   {f.label}
@@ -80,6 +81,7 @@ export function Facts() {
               ) : (
                 f.label
               )}
+              <InfoTip label={f.label} text={f.detail} />
             </dt>
             <dd
               className={cn(
@@ -89,7 +91,6 @@ export function Facts() {
             >
               {f.value}
             </dd>
-            <dd className="order-3 mt-1.5 text-[13px] leading-relaxed text-fd-muted-foreground">{f.detail}</dd>
           </div>
         ))}
       </dl>
