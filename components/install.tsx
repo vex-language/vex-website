@@ -21,7 +21,8 @@ const systems: { id: System; label: string; command: string; notes: ReactNode[] 
         Needs Apple&apos;s Command Line Tools. If you don&apos;t have them, run <code className={code}>xcode-select --install</code> first.
       </>,
       <>
-        Prefer Homebrew? <code className={code}>brew tap vex-language/tap && brew trust vex-language/tap && brew install vex-language/tap/vex</code>
+        Prefer Homebrew? <code className={code}>brew tap vex-language/tap && brew trust vex-language/tap && brew install vex-language/tap/vex</code>{' '}
+        Homebrew gets 1.0.0 at the final release; until then it has 0.3.1.
       </>,
     ],
   },
@@ -32,7 +33,8 @@ const systems: { id: System; label: string; command: string; notes: ReactNode[] 
     notes: [
       <>Needs glibc 2.35 or newer: Ubuntu 22.04, Debian 12, Fedora 36 or later.</>,
       <>
-        Prefer Homebrew? <code className={code}>brew tap vex-language/tap && brew trust vex-language/tap && brew install vex-language/tap/vex</code>
+        Prefer Homebrew? <code className={code}>brew tap vex-language/tap && brew trust vex-language/tap && brew install vex-language/tap/vex</code>{' '}
+        Homebrew gets 1.0.0 at the final release; until then it has 0.3.1.
       </>,
     ],
   },
@@ -101,7 +103,7 @@ export function ReleaseNote() {
       .then((list) => {
         const { stable, beta } = pickReleases(list);
         if (stable) setLabel(`v${stable.version}`);
-        else if (beta) setLabel(`Beta · v${beta.version}`);
+        else if (beta) setLabel(`v${beta.version}`);
       })
       .catch(() => {});
   }, []);

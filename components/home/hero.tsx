@@ -19,9 +19,9 @@ export async function Hero() {
             href="/docs/install"
             className="inline-flex items-center gap-2 rounded-full border border-fd-border px-3 py-1 text-[13px] text-fd-muted-foreground transition-colors hover:text-fd-foreground"
           >
-            <span className="font-medium text-fd-foreground">Beta</span>
+            <span className="font-medium text-fd-foreground">1.0 release candidate</span>
             <span aria-hidden className="h-3 w-px bg-fd-border" />
-            {release} pre-release
+            {release}
           </Link>
           <div className="mt-8 lg:my-8">
             <h1 className="font-display text-[44px] leading-[1.05] font-light tracking-[-0.025em] text-fd-foreground sm:text-[56px] lg:text-[52px] xl:text-[64px]">

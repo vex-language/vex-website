@@ -18,7 +18,7 @@ type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; re
 
 const channels: { id: Channel; label: string; note: string }[] = [
   { id: 'stable', label: 'Stable', note: 'Tested releases, recommended for most people.' },
-  { id: 'beta', label: 'Beta', note: 'Preview of the next release. Expect rough edges.' },
+  { id: 'beta', label: 'Pre-release', note: 'Release candidates and previews of the next release.' },
 ];
 
 /// Package managers that install the SDK, with the platforms they cover.
@@ -83,7 +83,7 @@ export function Downloads() {
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((list) => {
         const releases = pickReleases(list);
-        // Until there is a stable release, open on the beta.
+        // Until there is a stable release, open on the pre-release.
         if (!releases.stable && releases.beta) setChannel('beta');
         setState({ status: 'ready', releases });
       })
