@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { ArrowRight, Mail } from 'lucide-react';
 import { pageMetadata } from '@/lib/metadata';
@@ -20,7 +21,7 @@ const sections: { status: Status; title: string; about: string }[] = [
   { status: 'emeritus', title: 'Emeritus', about: 'People who have stepped back, still thanked for their work.' },
 ];
 
-const steps = [
+const steps: { title: string; body: string; criteria?: ReactNode[] }[] = [
   {
     title: 'Contributor',
     body: 'Anyone who contributes: code, docs, reviews, bug reports, answers. Issues, pull requests, reviews and design discussions are open to everyone.',
@@ -28,6 +29,22 @@ const steps = [
   {
     title: 'Core contributor',
     body: 'By invitation, for merged work (about five or more merged pull requests, at least one of them more than a small fix) and care in one area: you have fixed bugs, reviewed changes or answered issues there, and you know it well. Core contributors get triage access and a place on this page.',
+    criteria: [
+      <>
+        Your changes come with tests and follow{' '}
+        <a href={`${langRepo}/blob/main/CONTRIBUTING.md`} className="text-ocean hover:underline dark:text-blue-400">
+          CONTRIBUTING.md
+        </a>
+        .
+      </>,
+      <>
+        You work with others in line with the{' '}
+        <a href={`${langRepo}/blob/main/CODE_OF_CONDUCT.md`} className="text-ocean hover:underline dark:text-blue-400">
+          code of conduct
+        </a>
+        .
+      </>,
+    ],
   },
   {
     title: 'Maintainer',
@@ -66,8 +83,7 @@ export default function TeamPage() {
     <>
       <main>
         <PageHeader eyebrow="Project" title="The people behind Vex">
-          Vex is an open-source language for building fast, native mobile apps. It is built in the open, and anyone can
-          contribute.
+          Vex is a modern compiled language: readable code, native binaries.
         </PageHeader>
         <div className="mx-auto grid max-w-6xl gap-16 px-4 py-14 md:px-6">
           {sections.map((section, i) => {
@@ -103,6 +119,13 @@ export default function TeamPage() {
                   <p className="text-[13px] font-semibold tracking-[0.12em] text-ocean uppercase dark:text-blue-400">Step {i + 1}</p>
                   <h3 className="mt-2 text-lg font-semibold text-fd-foreground">{step.title}</h3>
                   <p className="mt-3 text-sm leading-relaxed text-fd-muted-foreground">{step.body}</p>
+                  {step.criteria && (
+                    <ul className="mt-3 grid list-disc gap-1 pl-5 text-sm leading-relaxed text-fd-muted-foreground">
+                      {step.criteria.map((c, j) => (
+                        <li key={j}>{c}</li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               ))}
             </ol>
