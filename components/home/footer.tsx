@@ -19,6 +19,31 @@ function GitHubMark({ className }: { className?: string }) {
   );
 }
 
+/// The X logo.
+function XMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden className={className}>
+      <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+    </svg>
+  );
+}
+
+/// The Bluesky butterfly.
+function BlueskyMark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 600 530" fill="currentColor" aria-hidden className={className}>
+      <path d="M135.72 44.03C202.216 93.951 273.74 195.17 300 249.49c26.262-54.316 97.782-155.54 164.28-205.46C512.26 8.009 590-19.862 590 68.825c0 17.712-10.155 148.79-16.111 170.07-20.703 73.984-96.144 92.854-163.25 81.433 117.3 19.964 147.14 86.092 82.697 152.22-122.39 125.59-175.91-31.511-189.63-71.766-2.514-7.38-3.69-10.832-3.708-7.896-.017-2.936-1.193.516-3.707 7.896-13.714 40.255-67.233 197.36-189.63 71.766-64.444-66.128-34.605-132.26 82.697-152.22-67.108 11.421-142.55-7.45-163.25-81.433C20.15 217.613 9.997 86.535 9.997 68.825c0-88.687 77.742-60.816 125.72-24.795z" />
+    </svg>
+  );
+}
+
+/// The project's social accounts, shown as icons under the footer's tagline.
+const socials = [
+  { label: 'Vex on GitHub', href: langRepo, Mark: GitHubMark },
+  { label: 'Vex on X', href: 'https://x.com/vexlang', Mark: XMark },
+  { label: 'Vex on Bluesky', href: 'https://bsky.app/profile/vexlang.org', Mark: BlueskyMark },
+];
+
 /// The site footer.
 export function Footer() {
   return (
@@ -28,9 +53,13 @@ export function Footer() {
           <div className="max-w-xs">
             <Logo />
             <p className="mt-4 text-sm leading-relaxed text-fd-muted-foreground">A compiled, statically typed, general-purpose programming language.</p>
-            <a href={langRepo} aria-label="Vex on GitHub" className="mt-5 inline-flex text-fd-muted-foreground transition-colors hover:text-fd-foreground">
-              <GitHubMark className="size-5" />
-            </a>
+            <div className="mt-5 flex items-center gap-4">
+              {socials.map(({ label, href, Mark }) => (
+                <a key={label} href={href} aria-label={label} className="inline-flex text-fd-muted-foreground transition-colors hover:text-fd-foreground">
+                  <Mark className="size-5" />
+                </a>
+              ))}
+            </div>
           </div>
           <div className="grid grid-cols-2 gap-10 sm:grid-cols-4 sm:gap-8 lg:gap-16">
             {columns.map((c) => (
@@ -51,7 +80,7 @@ export function Footer() {
         </div>
         <div className="flex flex-wrap justify-between gap-3 border-t border-fd-border pt-6 text-[13px] text-fd-muted-foreground">
           <span>© 2026 The Vex authors.</span>
-          <span>Vex {release} · Beta</span>
+          <span>Vex {release} · Release candidate</span>
         </div>
       </div>
     </footer>
