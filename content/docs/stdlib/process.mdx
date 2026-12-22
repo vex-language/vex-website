@@ -197,7 +197,7 @@ Printing one gives a message such as `can't find the program no-such-program-her
 ## Limits
 
 - On Windows, programs that import `vex:process` build, and `start` throws `other` saying that Windows isn't supported yet, with or without `pty`.
-- iOS apps can't start other programs: `start` and `output` throw there, as `os.run` and `os.output` do.
+- On iOS, programs that import `vex:process` build, but by platform design an app can't start other programs: `start` and `output` always throw there, as `os.run` and `os.output` do.
 - Process groups and stdin from a file aren't offered yet.
 
 ## See also
