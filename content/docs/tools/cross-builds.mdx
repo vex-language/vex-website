@@ -266,7 +266,7 @@ vex build --xcode --platform iphonesimulator --archs arm64 --configuration Debug
 
 ## Android targets
 
-With the Android NDK installed, `android-arm64`, `android-armv7` and `android-x64` build for Android with the NDK's own clang:
+With the Android NDK installed, `android-arm64`, `android-armv7` and `android-x64` build for Android with the NDK's own clang. Android support is a preview: arm64 is device-tested, while armv7 and x64 are build-tested (built and linked, not run on a device).
 
 ```sh
 vex build --target android-arm64 --shared app.vx
