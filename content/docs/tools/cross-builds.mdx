@@ -266,7 +266,7 @@ vex build --xcode --platform iphonesimulator --archs arm64 --configuration Debug
 
 ## Android targets
 
-With the Android NDK installed, `android-arm64`, `android-armv7` and `android-x64` build for Android with the NDK's own clang:
+With the Android NDK installed, `android-arm64`, `android-armv7` and `android-x64` build for Android with the NDK's own clang. Android support is a preview: arm64 is device-tested, while armv7 and x64 are build-tested (built and linked, not run on a device).
 
 ```sh
 vex build --target android-arm64 --shared app.vx
@@ -282,7 +282,7 @@ Built libapp.so and its header app.h
 - Shared libraries use 16 KB pages, which Android 15 devices may have and Google Play requires. A debug build keeps its symbols; other builds are stripped.
 - An app's standard output and error go nowhere, so a library sends them to logcat a line at a time, tagged with the package name: standard output as info messages, standard error, where runtime errors go, as errors. `adb logcat -s <tag>` shows them.
 - Extern functions of packages with C for Android run on the thread's stack when called from a task, which JNI calls need.
-- `os.target` is `.android`. The NDK has no TLS or cryptography library: `vex:net` sockets work, but TLS fails with `TLS isn't available on Android yet`, and a program that calls `vex:crypto` doesn't build for Android yet.
+- `os.target` is `.android`. From 1.0.0-rc.1, `vex:net` (and with it `vex:http`) does TLS and HTTPS there, and `vex:crypto` works, through the OpenSSL the SDK bundles for each Android target; HTTPS is tested on an arm64 phone. TLS trusts the system's certificates.
 
 ### The Gradle task
 
