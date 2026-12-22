@@ -37,6 +37,7 @@ export function homeOptions(): BaseLayoutProps {
       },
       { text: 'Docs', url: '/docs', active: 'nested-url' },
       { text: 'Playground', url: '/playground' },
+      { text: 'Blog', url: '/blog', active: 'nested-url' },
       { text: 'Community', url: `${langRepo}/blob/main/CONTRIBUTING.md`, external: true },
       { type: 'button', text: 'Install', url: '/docs/install', icon: <Download />, secondary: true },
     ],

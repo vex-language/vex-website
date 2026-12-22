@@ -1,0 +1,92 @@
+---
+title: Vex 1.0 release candidate
+description: The first release candidate for Vex 1.0 is out. What Vex is, what's in this release, and what's left before the final 1.0.
+date: 2026-12-22
+author: Irshad
+---
+
+Today we're releasing **Vex 1.0.0-rc.1**, the first release candidate for Vex 1.0.
+
+A release candidate is the release we intend to ship as 1.0. The language, the standard library's APIs and the package format are settled. From here until the final release they change only to fix bugs, apart from a short list of planned changes, which are spelled out below. Please try it on real code and tell us what breaks.
+
+## What Vex is
+
+Vex is a compiled, statically typed, garbage-collected programming language. If you've written Swift, Kotlin, Dart or Go, its syntax should feel familiar:
+
+```vex title="taste.vx"
+struct User {
+    name: string
+    age: int = 18
+
+    fn greet() {
+        println("Hi, I'm {name}")
+    }
+
+    fn isAdult() -> bool => age >= 18
+}
+
+fn main() {
+    let users = [
+        User(name: "Ann", age: 30),
+        User(name: "Sam", age: 15),
+    ]
+
+    for i, user in users {
+        user.greet()
+        println("{i}: adult = {user.isAdult()}")
+    }
+}
+```
+
+The compiler, written in Go, turns Vex into portable C, and the system C compiler builds a native binary from it. The same code builds into:
+
+- programs for macOS, Linux and Windows;
+- libraries for iOS and Android apps (static or shared);
+- experimentally, programs with no operating system on a Raspberry Pi Pico.
+
+## What's in the box
+
+- **The language:** generics, interfaces, optionals, enums with pattern matching, errors, async tasks, and isolates that talk over channels.
+- **A standard library:** JSON, HTTP and HTTPS, SQLite, crypto, regular expressions, compression, dates and times, and more.
+- **Packages:** with a lock file of hashes.
+- **Tools:** `vex test`, a formatter, a language server and a debugger, plus plugins for VS Code and JetBrains IDEs.
+
+## New in this release
+
+- **HTTPS and crypto on Android.** `vex:net`, `vex:http` and `vex:crypto` link the OpenSSL the SDK bundles for Android and check certificates against the system's trusted roots. HTTPS was tested on a real arm64 phone, including a bad certificate, a hostname mismatch and a refused TLS 1.0.
+- **SQLite from several tasks.** Connections in one program that write the same file now take turns, instead of failing with "database is locked".
+- **The first stage of a bounded-pause collector.** Write barriers on pointer stores, checked by a lint and by a heap verifier.
+- **Diagnostics tracked by tests.** A script fails CI when a reachable compiler error has no test.
+- **Compiler bugs are reported, not dumped.** If a `vex` command hits an internal error, it prints a short report with a link to file it, instead of a crash dump.
+
+The [release notes](https://github.com/vex-language/vex-lang/releases/tag/v1.0.0-rc.1) have the full list.
+
+## Before 1.0
+
+1.0 follows this release candidate once these are done:
+
+- **Bounded garbage-collection pauses.** Today a major collection stops the program while it marks the whole heap: about 64 ms with 180 MB live on an Apple M3. The target is under 4.2 ms, short enough for a 120 Hz frame.
+- **A soak on every platform:** long runs with no crash, leak or hang.
+- **Generic optionals stop flattening.** `T?` where `T` is itself optional becomes `T??`, which changes the types of `first`, `last` and similar on lists of optionals.
+- **Constant overflow becomes a compile error everywhere,** including division by zero and out-of-range shifts.
+- **Weak references** are added.
+- **Lists become `Iterable`,** which only makes more code compile.
+
+Everything else changes only to fix bugs. The release notes also list the known limits: Android is a preview, iOS builds are libraries only, a few Windows gaps, and the archives aren't signed yet, so check them against `SHA256SUMS`.
+
+## Try it
+
+```sh
+curl -fsSL https://vexlang.org/install.sh | sh          # macOS and Linux
+irm https://vexlang.org/install.ps1 | iex               # Windows PowerShell
+
+vex new hello && cd hello && vex run
+```
+
+Then read the [tour](https://vexlang.org/docs/tour), or try Vex in the [playground](https://vexlang.org/playground) without installing anything.
+
+## Help us get to 1.0
+
+The most useful thing you can do is write real code in Vex and [open an issue](https://github.com/vex-language/vex-lang/issues) when something breaks, surprises you or reads badly. Security reports go to security@vexlang.org.
+
+Thank you for trying Vex.

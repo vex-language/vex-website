@@ -1,4 +1,5 @@
 export const appName = 'Vex';
 export const docsRoute = '/docs';
+export const blogRoute = '/blog';
 
 export const langRepo = 'https://github.com/vex-language/vex-lang';
