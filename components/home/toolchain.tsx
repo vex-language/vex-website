@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { BookOpen, Box, Bug, Cable, FlaskConical, Hammer, PackagePlus, WandSparkles } from 'lucide-react';
 
-/// Each command is listed by `vex help` in the released vex 0.3.1.
+/// Each command is listed by `vex help` in the released vex 1.0.0-rc.1.
 const tools = [
   { icon: Hammer, name: 'Build', command: 'vex build', line: 'Compile a native executable or a library.', href: '/docs/tools/cli' },
   { icon: FlaskConical, name: 'Test', command: 'vex test', line: 'Run unit and integration tests for a project.', href: '/docs/tools/testing' },

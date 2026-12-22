@@ -3,7 +3,7 @@ import { ArrowRight, Laptop, Monitor, Server, Smartphone, TabletSmartphone } fro
 
 const code = 'font-mono text-[0.9em] whitespace-nowrap text-fd-foreground';
 
-/// Systems Vex 0.3.1 builds for, as `vex help build` lists their targets.
+/// Systems Vex 1.0.0-rc.1 builds for, as `vex help build` lists their targets.
 const platforms = [
   { icon: Laptop, name: 'macOS', arch: 'arm64 · x64' },
   { icon: Server, name: 'Linux', arch: 'x64 · arm64 · armv7' },
