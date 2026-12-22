@@ -273,7 +273,7 @@ nil
 
 Use `lines()` or `trim()` on the result of `output` to drop the final line ending, as in `try os.output("git rev-parse HEAD").trim()`.
 
-iOS apps can't start other programs, so `run` and `output` throw there.
+By platform design an iOS app can't start other programs, so `run` and `output` always throw there.
 
 On Windows the commands run with `cmd` rather than `sh`, so shell syntax differs, and `output` gives its lines ending in `\n` rather than `\r\n`. Arguments, environment variables, file names and console output are UTF-8 on Windows too. Setting a variable to `""` with `setEnv` keeps it, empty, for the program and the commands it runs.
 

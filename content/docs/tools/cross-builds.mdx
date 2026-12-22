@@ -136,7 +136,7 @@ Mac programs can't be built on other systems, since they need Apple's SDK. `--mi
 
 ## iOS targets
 
-On a Mac with Xcode, `ios-arm64` builds for iPhones and iPads, and `ios-sim-arm64` or `ios-sim-x64` for the iOS Simulator on Apple silicon or Intel Macs, each with Xcode's SDK for it, found with `xcrun`. An iOS app is built, signed and launched by Xcode, so Vex code goes into it as a [library](/docs/tools/cli#libraries-for-a-host-app):
+On a Mac with Xcode, `ios-arm64` builds for iPhones and iPads, and `ios-sim-arm64` or `ios-sim-x64` for the iOS Simulator on Apple silicon or Intel Macs, each with Xcode's SDK for it, found with `xcrun`. For iOS, Vex builds a library only, never a program or an app: an iOS app is built, signed and launched by Xcode, and Vex code goes into it as a [library](/docs/tools/cli#libraries-for-a-host-app):
 
 ```sh
 vex build --target ios-sim-arm64 --archive app.vx
@@ -156,7 +156,7 @@ Link it with: -lm
 vex: an iOS app is built and launched by Xcode, so vex can't build a program for ios-arm64; build a static library with --archive and link it into the app
 ```
 
-- `os.target` is `.ios`, and `os.isSimulator` is `true` in a simulator build and `false` in every other. iOS apps can't start other programs, so `os.run`, `os.output` and [`process.start`](/docs/stdlib/process) throw there. [`vex:storage`](/docs/stdlib/storage) keeps its data in the app's container.
+- `os.target` is `.ios`, and `os.isSimulator` is `true` in a simulator build and `false` in every other. By platform design an iOS app can't start other programs, so `os.run`, `os.output` and everything in [`vex:process`](/docs/stdlib/process) that starts one throw there. [`vex:storage`](/docs/stdlib/storage) keeps its data in the app's container.
 - `[c.ios]` sections of `package.toml` apply to every iOS target, and `[c.ios-sim-arm64]` and the like to one.
 
 ### XCFrameworks
