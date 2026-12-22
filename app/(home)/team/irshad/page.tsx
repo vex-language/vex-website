@@ -78,7 +78,7 @@ export default function IrshadPage() {
 
           <Heading>Where we are</Heading>
           <p>
-            Vex is young. Release 0.3.1 is out, the compiler and standard library grow every week, and{' '}
+            Vex is young. The 1.0 release candidate is out, the compiler and standard library grow every week, and{' '}
             <a href="https://ui.vexlang.org" className="text-ocean hover:underline dark:text-blue-400">
               Vex UI
             </a>{' '}

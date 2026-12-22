@@ -5,8 +5,8 @@ description: What Vex is, what works today, how the compiler turns source into a
 
 Vex is a compiled, statically typed programming language. You write `.vx` files, and the `vex` command turns them into native executables through C. It is a general-purpose language: today you can use it for command-line programs, tools and libraries on macOS, Linux and Windows, and build it into iOS and Android apps as a library.
 
-<Callout type="warn" title="Early development">
-Vex is pre-release, and its first beta is out. The core language and the language for apps are complete (phases 1 and 2 of the [roadmap](/roadmap)): the compiler, the standard library, packages and the tools work on macOS, Linux and Windows. Devices and IoT (phase 9) is done too, with microcontroller builds still experimental. Vex code builds as a library for iOS and Android apps; building whole phone apps with native UI is the job of the separate Vex UI framework, which is in development. Expect breaking changes between versions.
+<Callout type="info" title="1.0 release candidate">
+Vex 1.0.0-rc.1 is out: the release we plan to ship as 1.0, still finishing its last stability checks. The language, the standard library, packages and the tools work on macOS, Linux and Windows, and Vex code builds as a library for iOS and Android apps; microcontroller builds are experimental. Before the final 1.0, the collector gets bounded pauses and every platform runs a soak test. A few planned changes remain: generic optionals stop flattening (`T?` with an optional `T` becomes `T??`), which changes the types of `first`, `last` and similar on lists of optionals; an int expression of constants that always overflows, divides by zero or shifts out of range becomes a compile error; weak references are added; and lists become `Iterable`, which only makes more code compile. Everything else changes only to fix bugs. Building whole phone apps with native UI is the job of the separate Vex UI framework, which is in development.
 </Callout>
 
 ## A first look
