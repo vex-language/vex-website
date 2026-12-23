@@ -21,17 +21,14 @@ The Vex extension for VS Code, version 0.2.0, adds everything below with no setu
 - 72 snippets, a getting-started walkthrough (**Welcome: Open Walkthrough...**, then **Get Started with Vex**), context menu entries and keyboard shortcuts.
 - Workspace Trust: nothing runs `vex` in an untrusted folder.
 
-A project whose `package.toml` has an `[app]` section, or with `ios` or `android` folders beside it, is an app. When a separate Vex UI extension (`vex-language.vex-ui`) is installed, it runs and debugs such projects on a device, so this extension hides its run target and the Run and Debug links above `fn main` for them; test links and the Testing view stay.
+A project whose `package.toml` has an `[app]` section, or with `ios` or `android` folders beside it, is an app. When a separate Vex UI extension (`vexlang.vex-ui`) is installed, it runs and debugs such projects on a device, so this extension hides its run target and the Run and Debug links above `fn main` for them; test links and the Testing view stay.
 
 ### Installing it
 
-The extension isn't on the Marketplace yet. Build it from the `editors/vscode` folder of the [vex-lang repository](https://github.com/vex-language/vex-lang), which needs Node.js, and install the package it writes:
+Install **Vexlang Support** from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=vexlang.vexlang): search for "Vexlang" in the Extensions view, or run
 
 ```sh
-cd editors/vscode
-npm install
-npm run package
-code --install-extension vex-0.2.0.vsix
+code --install-extension vexlang.vexlang
 ```
 
 It needs VS Code 1.91 or later. It finds `vex` on the `PATH` and in the folders installers use (`/opt/homebrew/bin`, `/usr/local/bin`, `~/.vex/bin`, `~/.local/bin`), even when the editor wasn't started from a shell; otherwise set `vex.path`.
