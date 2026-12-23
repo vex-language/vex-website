@@ -73,7 +73,7 @@ The [release notes](https://github.com/vex-language/vex-lang/releases/tag/v1.0.0
 
 - **Bounded garbage-collection pauses.** Today a major collection stops the program while it marks the whole heap: about 64 ms with 180 MB live on an Apple M3. The target is under 4.2 ms, short enough for a 120 Hz frame.
 - **A soak on every platform:** long runs with no crash, leak or hang.
-- **Generic optionals stop flattening.** `T?` where `T` is itself optional becomes `T??`, which changes the types of `first`, `last` and similar on lists of optionals.
+- **Generic optionals stop flattening.** In generic code, `T?` where `T` is itself optional becomes `T??`. List methods such as `first` and `last` already return `T??` and don't change; generic code instantiated with an optional type does ([#440](https://github.com/vex-language/vex-lang/issues/440)).
 - **Constant overflow becomes a compile error everywhere,** including division by zero and out-of-range shifts.
 - **Weak references** are added.
 - **Lists become `Iterable`,** which only makes more code compile.
