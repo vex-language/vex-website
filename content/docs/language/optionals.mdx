@@ -764,7 +764,7 @@ Optionals of hashable types are hashable, so they can be map keys and set items:
 - Assignment through `?.` and `?[ ]` happens only when the value isn't `nil`, and then the right side is worked out. There are no optional calls.
 - `??` evaluates its right side only for `nil`, and groups to the right. The right side can be `return`, `throw`, `break` or `continue`.
 - Optionals compare with `nil` only; `x != nil` doesn't unwrap `x`.
-- `T??` doesn't exist, and map values can't be optional.
+- `T??` can't be written yet (it appears only as an inferred type, such as `first` on a list of optionals), and map values can't be optional.
 - `nil` isn't a `match` pattern.
 
 ## Comparison
