@@ -88,12 +88,14 @@ The Vex plugin for JetBrains IDEs works in IntelliJ IDEA, including the free edi
 
 ### Installing the plugin
 
-The plugin isn't on the JetBrains Marketplace yet. Install a build from disk:
+Install **Vexlang Support** from the [JetBrains Marketplace](https://plugins.jetbrains.com/plugin/37641-vexlang-support):
 
-1. Get `vex-jetbrains-<version>.zip`: download the `vex-jetbrains` artifact of a CI run of the [vex-lang repository](https://github.com/vex-language/vex-lang), or build it as shown below. Don't unzip it.
-2. In the IDE, open **Settings | Plugins**, search the **Marketplace** tab for **LSP4IJ** and install it. It runs the language server and the debugger.
-3. Still in **Settings | Plugins**, click the gear icon, choose **Install Plugin from Disk...**, and pick the zip.
-4. Restart the IDE.
+1. In the IDE, open **Settings | Plugins**, search the **Marketplace** tab for **Vexlang Support** and click **Install**. The IDE also offers to install **LSP4IJ**, which runs the language server and the debugger; accept it.
+2. Restart the IDE.
+
+Code completion in JetBrains IDEs needs a Vex release newer than 1.0.0-rc.1; everything else works with rc.1.
+
+To try a build that isn't released yet, download the `vex-jetbrains` artifact of a CI run of the [vex-lang repository](https://github.com/vex-language/vex-lang), or build it as shown below, then choose **Install Plugin from Disk...** from the gear icon in **Settings | Plugins** and pick the zip, without unzipping it.
 
 If `vex` isn't on the `PATH` the IDE sees, set it in **Settings | Languages & Frameworks | Vex**; an IDE started from the Dock or Finder on macOS doesn't get your shell's `PATH`. The same page turns the language server off.
 
